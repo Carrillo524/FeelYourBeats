@@ -88,6 +88,9 @@ const RELEASE_MODAL_Z_INDEX: int = 80
 const RELEASE_STATE_SETTINGS_PATH: String = "user://user_settings.cfg"
 const RELEASE_STATE_SECTION: String = "release_notes"
 const RELEASE_STATE_KEY_LAST_READ: String = "last_read_release_tag"
+const STORAGE_MIGRATION_SECTION: String = "storage"
+const STORAGE_MIGRATION_KEY: String = "storage_migration_version"
+const STORAGE_MIGRATION_TARGET_VERSION: int = 1
 const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
 const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
 const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.1.0:\n• Pantalla completa responsiva para PC y rotación vertical/horizontal en Android.\n• Controles de teclado en PC (D, F, J, K y flechas) compatibles con Tap y Hold.\n• Efectos de acierto, toque y desaparición sincronizados exactamente con la pista centrada.\n• Optimización de rendimiento a 60/120 Hz y compatibilidad gráfica universal en Android.\n• Aviso inicial de fotosensibilidad y mejoras de audio en segundo plano."
@@ -153,6 +156,7 @@ const COLOR_WHITE_DIVIDER: Color = Color(1.0, 1.0, 1.0, 0.24)
 @export var background_settings_path: String = ReactiveBackgroundConfig.DEFAULT_SETTINGS_PATH
 @export var effects_settings_path: String = GameplayEffectsConfig.DEFAULT_SETTINGS_PATH
 @export var release_state_settings_path: String = RELEASE_STATE_SETTINGS_PATH
+@export var storage_settings_path: String = RELEASE_STATE_SETTINGS_PATH
 @export var enable_remote_release_check: bool = true
 @export var allow_scene_change: bool = true
 
@@ -410,6 +414,7 @@ func _ready() -> void:
 	_apply_external_fonts()
 	_connect_dependencies()
 	reload_gameplay_effects_settings()
+	run_storage_migration_if_needed()
 	_reload_all_track_lists()
 	_refresh_tab_visuals()
 	_refresh_modal_option_styles()
@@ -1438,32 +1443,109 @@ func select_track_by_index(p_index: int) -> void:
 	open_song_setup_modal(_song_entries[clamped])
 
 
+func run_storage_migration_if_needed() -> Dictionary:
+	var cfg: ConfigFile = ConfigFile.new()
+	if FileAccess.file_exists(storage_settings_path):
+		cfg.load(storage_settings_path)
+	var current_version: int = int(cfg.get_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, 0))
+	if current_version >= STORAGE_MIGRATION_TARGET_VERSION:
+		return {
+			"migrated": false,
+			"deleted_files": 0,
+			"pruned_recent_entries": 0,
+			"version": current_version,
+		}
+
+	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
+	var legacy_prefix: String = normalized_dir + "/"
+	var deleted_files: int = 0
+	var dir: DirAccess = DirAccess.open(normalized_dir)
+	if dir != null:
+		var files_to_delete: Array[String] = []
+		dir.list_dir_begin()
+		var entry_name: String = dir.get_next()
+		while not entry_name.is_empty():
+			if not dir.current_is_dir() and entry_name != "." and entry_name != "..":
+				files_to_delete.append(entry_name)
+			entry_name = dir.get_next()
+		dir.list_dir_end()
+		for i: int in range(files_to_delete.size()):
+			var del_err: Error = dir.remove(files_to_delete[i])
+			if del_err == OK:
+				deleted_files += 1
+		DirAccess.remove_absolute(normalized_dir)
+
+	var pruned_recent_entries: int = _prune_legacy_imported_recent_tracks(legacy_prefix)
+
+	var settings_parent: String = storage_settings_path.get_base_dir()
+	if not settings_parent.is_empty() and settings_parent != "user://":
+		DirAccess.make_dir_recursive_absolute(settings_parent)
+	cfg.set_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, STORAGE_MIGRATION_TARGET_VERSION)
+	cfg.save(storage_settings_path)
+
+	return {
+		"migrated": true,
+		"deleted_files": deleted_files,
+		"pruned_recent_entries": pruned_recent_entries,
+		"version": STORAGE_MIGRATION_TARGET_VERSION,
+	}
+
+
+func _prune_legacy_imported_recent_tracks(p_legacy_prefix: String) -> int:
+	if not FileAccess.file_exists(_recent_tracks_path):
+		return 0
+	var existing_entries: Array[Dictionary] = _load_imported_catalog_entries()
+	if existing_entries.is_empty():
+		return 0
+
+	var legacy_prefix_lower: String = p_legacy_prefix.replace("\\", "/").to_lower()
+	var kept_paths: Array[String] = []
+	var kept_titles: Dictionary = {}
+	var kept_keys: Dictionary = {}
+	var pruned_count: int = 0
+
+	for i: int in range(existing_entries.size()):
+		var entry: Dictionary = existing_entries[i]
+		var item_path: String = str(entry.get("audio_path", "")).strip_edges()
+		var normalized_item_lower: String = item_path.replace("\\", "/").to_lower()
+		if item_path.is_empty() or normalized_item_lower.begins_with(legacy_prefix_lower):
+			pruned_count += 1
+			continue
+		var item_norm: String = ChartCacheRepository.normalize_song_key(item_path)
+		var item_key: String = str(entry.get("song_key", item_norm)).strip_edges()
+		if item_key.is_empty():
+			item_key = item_norm
+		kept_paths.append(item_path)
+		kept_keys[item_norm] = item_key
+		var item_title: String = str(entry.get("title", "")).strip_edges()
+		if not item_title.is_empty():
+			kept_titles[item_key] = item_title
+
+	if pruned_count > 0:
+		var recent_cfg: ConfigFile = ConfigFile.new()
+		recent_cfg.set_value("recent", "paths", PackedStringArray(kept_paths))
+		recent_cfg.set_value("recent_meta", "titles", kept_titles)
+		recent_cfg.set_value("recent_meta", "song_keys", kept_keys)
+		recent_cfg.save(_recent_tracks_path)
+
+	return pruned_count
+
+
 func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 	var cleaned: String = p_source_path.strip_edges()
 	if cleaned.is_empty():
 		return {"ok": false, "error": "Ruta de archivo vacía."}
 
-	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
+	if not FileAccess.file_exists(cleaned):
+		return {"ok": false, "error": "No se encontró el archivo de audio seleccionado."}
 
-	# If already stored inside the persistent imported directory, keep it in place
-	if cleaned.begins_with(normalized_dir + "/") and FileAccess.file_exists(cleaned):
-		var existing_key: String = ChartCacheRepository.normalize_song_key(cleaned)
-		var existing_title: String = _resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
-		return {
-			"ok": true,
-			"audio_path": cleaned,
-			"title": existing_title,
-			"song_key": existing_key,
-			"error": "",
-		}
-
-	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(cleaned)
-	if raw_bytes.is_empty():
+	var header_bytes: PackedByteArray = AudioAnalyzer.read_audio_header_bytes(cleaned, 96)
+	if header_bytes.is_empty():
 		return {"ok": false, "error": "No se pudo leer el archivo de audio seleccionado."}
 
-	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(raw_bytes, cleaned)
+	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(header_bytes, cleaned)
 	if detected_ext.is_empty() or not SUPPORTED_AUDIO_EXTENSIONS.has(detected_ext):
-		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(raw_bytes, cleaned)
+		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(header_bytes, cleaned)
 		if not unsupported_codec.is_empty():
 			return {
 				"ok": false,
@@ -1471,37 +1553,11 @@ func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 			}
 		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG Vorbis o WAV)."}
 
-	var display_title: String = _resolve_imported_song_title(cleaned, raw_bytes, "")
-
-	var dir_err: Error = DirAccess.make_dir_recursive_absolute(normalized_dir)
-	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
-		return {"ok": false, "error": "No se pudo crear la carpeta de canciones importadas."}
-
-	var content_hash: String = _compute_bytes_short_hash(raw_bytes)
-	var safe_stem: String = _sanitize_filename_stem(display_title)
-	var dest_path: String = "%s/%s_%s.%s" % [normalized_dir, safe_stem, content_hash, detected_ext]
-
-	var needs_write: bool = true
-	if FileAccess.file_exists(dest_path):
-		var existing_file: FileAccess = FileAccess.open(dest_path, FileAccess.READ)
-		if existing_file != null:
-			var existing_len: int = existing_file.get_length()
-			existing_file.close()
-			if existing_len == raw_bytes.size():
-				needs_write = false
-
-	if needs_write:
-		var out_file: FileAccess = FileAccess.open(dest_path, FileAccess.WRITE)
-		if out_file == null:
-			return {"ok": false, "error": "No se pudo guardar una copia local de la canción."}
-		out_file.store_buffer(raw_bytes)
-		out_file.flush()
-		out_file.close()
-
-	var song_key: String = ChartCacheRepository.normalize_song_key(dest_path)
+	var display_title: String = _resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
+	var song_key: String = ChartCacheRepository.normalize_song_key(cleaned)
 	return {
 		"ok": true,
-		"audio_path": dest_path,
+		"audio_path": cleaned,
 		"title": display_title,
 		"song_key": song_key,
 		"error": "",
@@ -1758,6 +1814,10 @@ func prepare_session_launch_payload() -> Dictionary:
 	var payload: Dictionary = _build_launch_payload(is_demo, audio_path, title)
 
 	if is_demo or audio_path.is_empty() or audio_analyzer == null:
+		return payload
+
+	if not audio_path.begins_with("res://") and not FileAccess.file_exists(audio_path):
+		payload["error"] = "No se encontró el archivo original de la canción (puede haberse movido o eliminado)."
 		return payload
 
 	var stream: AudioStream = audio_analyzer.load_audio_stream(audio_path)
@@ -2501,6 +2561,13 @@ func _run_song_processing_worker(p_job: Dictionary) -> void:
 
 	var stream: AudioStream = p_job.get("preloaded_stream", null) as AudioStream
 	if stream == null:
+		if not audio_path.begins_with("res://") and not FileAccess.file_exists(audio_path):
+			call_deferred(
+				&"_on_song_processing_completed",
+				job_id,
+				{"error": "No se encontró el archivo original de la canción (puede haberse movido o eliminado)."}
+			)
+			return
 		stream = AudioAnalyzer.load_external_audio_stream_data(audio_path)
 	if stream == null:
 		call_deferred(
@@ -3986,22 +4053,6 @@ func _reload_all_track_lists() -> void:
 
 	if not titles_upgraded.is_empty():
 		_update_persisted_imported_titles(titles_upgraded)
-
-	# Also include any audio files present inside user://imported_songs/ not yet listed in config
-	var disk_imported_paths: PackedStringArray = _scan_imported_songs_dir()
-	for k: int in range(disk_imported_paths.size()):
-		var disk_path: String = disk_imported_paths[k]
-		var disk_key: String = ChartCacheRepository.normalize_song_key(disk_path)
-		if not seen_imported.has(disk_key) and FileAccess.file_exists(disk_path):
-			seen_imported[disk_key] = true
-			_imported_entries.append({
-				"is_demo": false,
-				"song_key": disk_key,
-				"audio_path": disk_path,
-				"title": _resolve_imported_song_title(disk_path, PackedByteArray(), disk_path),
-				"title_resolved": true,
-				"source_tag": "IMPORTADA",
-			})
 
 	if _selected_entry.is_empty() and not _song_entries.is_empty():
 		_selected_entry = _song_entries[0].duplicate()

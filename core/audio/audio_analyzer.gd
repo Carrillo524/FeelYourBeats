@@ -335,6 +335,10 @@ static func detect_audio_extension_from_bytes(
 	return ""
 
 
+static func read_audio_header_bytes(p_path: String, p_max_bytes: int = 96) -> PackedByteArray:
+	return _read_file_header_bytes(p_path, p_max_bytes)
+
+
 static func _read_file_header_bytes(p_path: String, p_max_bytes: int = 96) -> PackedByteArray:
 	var file: FileAccess = FileAccess.open(p_path, FileAccess.READ)
 	if file == null:

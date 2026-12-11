@@ -33,6 +33,12 @@ static func normalize_song_key(p_audio_path: String) -> String:
 			user_tail = user_tail.substr(1)
 		return "user://%s" % user_tail
 
+	if lower_cleaned.begins_with("content://"):
+		var content_tail: String = lower_cleaned.substr(10).strip_edges()
+		while content_tail.begins_with("/"):
+			content_tail = content_tail.substr(1)
+		return "content://%s" % content_tail
+
 	while lower_cleaned.contains("//"):
 		lower_cleaned = lower_cleaned.replace("//", "/")
 	return lower_cleaned

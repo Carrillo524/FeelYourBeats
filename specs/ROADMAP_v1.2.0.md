@@ -12,7 +12,7 @@ Rama de desarrollo: `feat/v1.2.0` (objetivo de exportación Android `version/cod
 | **Fase 2** | Nuevo fondo `"Espectro"` (espectro simétrico neón 16 bandas, `9:16` ↔ `16:9`, sin contornos) | `specs/24_polygon_spectrum_background.md` | Completada | `aab964b`, `2e5f133`, `5e86d73` |
 | **Intermedia** | Bloqueo táctil/teclado en pausa + detección mejorada (intros suaves + solo piano, caché `v7`) | `specs/25_pause_input_lock_and_note_detection.md` | Completada | `19ef9fc`, `74ad8f9` (tag `pre-fase-3`) |
 | **Fase 3** | Separación visual de VFX de gameplay (`Onda`, `Figura Musical`, `Clásico`, `Estrella`, `Zoom+Fade`) + mejora física de `Fractura` | `specs/26_vfx_gameplay_separation_and_fracture.md` | Completada | `feat/v1.2.0` |
-| **Fase 4** | Almacenamiento limpio (cero copias en `user://imported_songs/`, ruta original + `.tres` ligeros + récords intactos + migración `one-shot` `storage_migration_version = 1`) | `specs/27_clean_local_storage_and_migration.md` *(por crear)* | Pendiente | — |
+| **Fase 4** | Almacenamiento limpio (cero copias en `user://imported_songs/`, ruta original + `.tres` ligeros + récords intactos + migración `one-shot` `storage_migration_version = 1`) | `specs/27_clean_local_storage_and_migration.md` | Completada | `feat/v1.2.0` |
 
 ---
 
