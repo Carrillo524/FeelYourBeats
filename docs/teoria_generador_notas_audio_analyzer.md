@@ -47,35 +47,42 @@ La señal se divide en ventanas consecutivas de paso fijo **`hop_sec = 0.02 s` (
 
 ---
 
-### 1.2 Separación en 3 bandas con filtros IIR de 1.er orden (sin FFT)
-En lugar de calcular una FFT costosa en cada ventana offline, el analizador utiliza dos **filtros paso-bajos recursivos de primer orden** (equivalente discreto de un filtro RC analógico o media móvil exponencial):
+### 1.2 Separación multibanda con filtros IIR de 1.er orden (sin FFT)
+En lugar de calcular una FFT costosa en cada ventana offline, el analizador utiliza cuatro **filtros paso-bajos recursivos de primer orden** (equivalente discreto de un filtro RC analógico o media móvil exponencial):
 
 $$y[n] = y[n-1] + \alpha \cdot \big(x[n] - y[n-1]\big), \qquad \alpha = \frac{2\pi f_c}{2\pi f_c + f_s}$$
 
-Con frecuencias de corte por defecto $f_{\text{bass}} = 200\text{ Hz}$ y $f_{\text{mid}} = 2200\text{ Hz}$, cada muestra se descompone en 3 bandas complementarias mediante resta directa:
+Con frecuencias de corte por defecto $f_0 = 200\text{ Hz}$, $f_1 = 620\text{ Hz}$, $f_2 = 2200\text{ Hz}$ y $f_3 = 5000\text{ Hz}$, se mantienen las 3 bandas clásicas (`bass`, `mid`, `high`) para el mapeo ergonómico a carriles y, adicionalmente, se extraen **5 sub-bandas espectrales** para la detección de ataques:
 
-| Banda | Fórmula | Rango aproximado | Contenido musical típico |
-| :--- | :--- | :--- | :--- |
-| **Graves (`Bass`)** | $s_{\text{bass}} = \text{LP}_{200}(x)$ | `20 – 200 Hz` | Bombos (*kick*), sub-bajos |
-| **Medios (`Mid`)** | $s_{\text{mid}} = \text{LP}_{2200}(x) - \text{LP}_{200}(x)$ | `200 – 2200 Hz` | Voces, cajas (*snare*), guitarras, sintetizadores |
-| **Agudos (`High`)** | $s_{\text{high}} = x - \text{LP}_{2200}(x)$ | `> 2200 Hz` | Hi-hats, platillos, brillo y transientes agudos |
+| Sub-banda | Rango aproximado | Contenido musical típico |
+| :--- | :--- | :--- |
+| **0 · Graves (`Bass`)** | `20 – 200 Hz` | Bombos (*kick*), sub-bajos |
+| **1 · Medios-Graves (`Mid-Lo`)** | `200 – 620 Hz` | Mano izquierda de piano, cuerpo de guitarra y caja |
+| **2 · Medios-Altos (`Mid-Hi`)** | `620 – 2200 Hz` | Melodía de piano, guitarra limpia, voces |
+| **3 · Presencia (`High-Lo`)** | `2200 – 5000 Hz` | Ataque de martillo de piano, púa de guitarra, chasquido de caja |
+| **4 · Brillo (`High-Hi`)** | `> 5000 Hz` | Hi-hats, platillos, aire |
 
 En cada ventana de 20 ms se calcula el valor **RMS (*Root Mean Square*)** de la señal total y de cada banda:
 
 $$\text{RMS}[i] = \sqrt{\frac{1}{M}\sum_{n=0}^{M-1} s[n]^2}$$
 
-Por último, los cuatro vectores (`rms_frames`, `bass_frames`, `mid_frames`, `high_frames`) se **normalizan** dividiendo por su valor máximo global para llevarlos al rango $[0, 1]$.
+Antes de normalizar se evalúa una **compuerta de piso de silencio** (`OFFLINE_SILENCE_ABS_RMS = 0.0025` $\approx -52\text{ dB}$ y `OFFLINE_SILENCE_REL_RMS = 0.008` $\approx -42\text{ dB}$ respecto al pico global) para garantizar `0` notas fantasma en silencios reales o ruido de fondo.
 
 ---
 
-### 1.3 Detección de ataques (*Onset Strength Envelope*)
-En un juego de ritmo las notas deben coincidir con el **inicio de un golpe nuevo** (*transiente* o *onset*), no simplemente con zonas de volumen sostenido.
+### 1.3 Detección de ataques (*Log-Compressed Onset Strength* + AGC Local Acotada)
+En un juego de ritmo las notas deben coincidir con el **inicio de un golpe nuevo** (*transiente* o *onset*), tanto en clímax fuertes como en intros suaves de gran rango dinámico o piezas de solo piano con pedal de sostén.
 
-Para aislar ataques se aplica un **flujo espectral multibanda con rectificación de media onda** (*half-wave rectification*, descartando decrecimientos negativos de volumen):
-
-$$O[i] = 1.35\,\max(0, B[i]-B[i-1]) + 1.00\,\max(0, M[i]-M[i-1]) + 1.15\,\max(0, H[i]-H[i-1])$$
-
-Los pesos (`1.35` graves, `1.00` medios, `1.15` agudos) priorizan bombos y ataques percusivos definidos. El vector resultante `onset_frames` se normaliza a $[0, 1]$.
+1. **Compresión logarítmica perceptual (Ley de Weber-Fechner):** cada sub-banda normalizada $E_b[i] \in [0, 1]$ se comprime antes de derivar ($\gamma = 28.0$):
+   $$L_b[i] = \frac{\ln(1 + \gamma\,E_b[i])}{\ln(1 + \gamma)}$$
+   Así, un arpegio suave a $-22\text{ dB}$ conserva un salto perceptual claro mientras el piso de ruido permanece próximo a cero.
+2. **Flujo positivo de 1 y 2 frames:** para capturar tanto golpes percusivos instantáneos como ataques ligeramente más graduales (martillo de piano, guitarra limpia):
+   $$d_b[i] = \max(0,\,L_b[i] - L_b[i-1]) + 0.30\,\max(0,\,L_b[i] - L_b[i-2])$$
+   $$O_{\text{raw}}[i] = 1.25\,d_0 + 1.15\,d_1 + 1.15\,d_2 + 1.10\,d_3 + 0.95\,d_4$$
+   Los frames por debajo del piso de silencio fijan $O_{\text{raw}}[i] = 0$.
+3. **Normalización híbrida global + AGC local acotada ($\pm 2.0\text{ s}$, $O(N)$ con *deque* monótona):**
+   $$O[i] = \text{lerp}\!\left(\frac{O_{\text{raw}}[i]}{O_{\max,\text{global}}},\;\frac{O_{\text{raw}}[i]}{\max(0.22\,O_{\max,\text{global}},\;O_{\max,\text{local}}[i])},\;0.55\right)$$
+   Esto rescata pasajes suaves prolongados (p. ej. intros de 1 minuto) sin amplificar silencios ni desbalancear Drops fuertes.
 
 ---
 

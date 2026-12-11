@@ -243,6 +243,7 @@ func generate_from_analysis(
 		bass_frames,
 		mid_frames,
 		high_frames,
+		rms_frames,
 		hop_sec,
 		duration_sec,
 		beat_sec,
@@ -339,6 +340,7 @@ func _pick_quantized_peaks(
 	p_bass_frames: PackedFloat32Array,
 	p_mid_frames: PackedFloat32Array,
 	p_high_frames: PackedFloat32Array,
+	p_rms_frames: PackedFloat32Array,
 	p_hop_sec: float,
 	p_duration_sec: float,
 	p_beat_sec: float,
@@ -351,10 +353,21 @@ func _pick_quantized_peaks(
 	if frame_count < 3:
 		return candidates
 
+	var rms_has_signal: bool = false
+	var rms_size: int = p_rms_frames.size()
+	for r_i: int in range(rms_size):
+		if p_rms_frames[r_i] > 0.01:
+			rms_has_signal = true
+			break
+
 	var max_allowed_time_sec: float = maxf(0.0, p_duration_sec - TRACK_END_MARGIN_SEC)
 
 	for i: int in range(1, frame_count - 1):
 		var curr: float = p_onset_frames[i]
+		if curr <= 0.0001:
+			continue
+		if rms_has_signal and i < rms_size and p_rms_frames[i] < 0.008 and curr < 0.05:
+			continue
 		var prev_o: float = p_onset_frames[i - 1]
 		var next_o: float = p_onset_frames[i + 1]
 		if curr < prev_o or curr < next_o:
@@ -1584,8 +1597,8 @@ func _get_local_mean_weight_for_tier(p_tier: int) -> float:
 	if p_tier == 2:
 		return 0.85
 	if p_tier == 1:
-		return 1.00
-	return 1.08
+		return 0.96
+	return 1.00
 
 
 func _get_tier_at_time(p_time_sec: float, p_blocks: Array[IntensityBlock]) -> int:
@@ -1642,28 +1655,28 @@ func _get_threshold_bias_for_difficulty_and_tier(p_difficulty: int, p_tier: int)
 	match p_difficulty:
 		Difficulty.EASY:
 			if p_tier >= 3:
-				return 0.18
+				return 0.16
 			if p_tier == 2:
-				return 0.20
+				return 0.17
 			if p_tier == 1:
-				return 0.23
-			return 0.26
+				return 0.185
+			return 0.195
 		Difficulty.HARD:
 			if p_tier >= 3:
-				return 0.04
+				return 0.035
 			if p_tier == 2:
-				return 0.055
+				return 0.045
 			if p_tier == 1:
-				return 0.08
-			return 0.10
+				return 0.06
+			return 0.07
 		_:
 			if p_tier >= 3:
-				return 0.09
+				return 0.08
 			if p_tier == 2:
-				return 0.11
+				return 0.095
 			if p_tier == 1:
-				return 0.14
-			return 0.16
+				return 0.11
+			return 0.12
 
 
 func _compare_candidates_chronologically(p_a: Dictionary, p_b: Dictionary) -> bool:

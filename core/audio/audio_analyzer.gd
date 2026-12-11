@@ -35,6 +35,16 @@ const BEAT_MIN_LIVE_ENERGY: float = 0.06
 const MULTI_BAND_COUNT: int = 16
 const MULTI_BAND_MIN_HZ: float = 32.0
 const MULTI_BAND_MAX_HZ: float = 12800.0
+const ONSET_MID_SPLIT_HZ: float = 620.0
+const ONSET_HIGH_SPLIT_HZ: float = 5000.0
+const ONSET_LOG_COMPRESSION_GAMMA: float = 28.0
+const ONSET_SOFT_ATTACK_WEIGHT: float = 0.30
+const ONSET_LOCAL_AGC_RADIUS_SEC: float = 2.0
+const ONSET_LOCAL_AGC_FLOOR_RATIO: float = 0.22
+const ONSET_LOCAL_AGC_BLEND: float = 0.55
+const OFFLINE_SILENCE_ABS_RMS: float = 0.0025
+const OFFLINE_SILENCE_REL_RMS: float = 0.008
+const OFFLINE_BAND_MIN_PEAK: float = 0.0015
 
 @export var analysis_bus_name: StringName = &"Master"
 @export var bass_min_hz: float = 20.0
@@ -758,16 +768,34 @@ static func analyze_audio_stream_data(
 	var bass_frames: PackedFloat32Array = PackedFloat32Array()
 	var mid_frames: PackedFloat32Array = PackedFloat32Array()
 	var high_frames: PackedFloat32Array = PackedFloat32Array()
+	var mid_lo_frames: PackedFloat32Array = PackedFloat32Array()
+	var mid_hi_frames: PackedFloat32Array = PackedFloat32Array()
+	var high_lo_frames: PackedFloat32Array = PackedFloat32Array()
+	var high_hi_frames: PackedFloat32Array = PackedFloat32Array()
 
 	rms_frames.resize(frame_count)
 	bass_frames.resize(frame_count)
 	mid_frames.resize(frame_count)
 	high_frames.resize(frame_count)
+	mid_lo_frames.resize(frame_count)
+	mid_hi_frames.resize(frame_count)
+	high_lo_frames.resize(frame_count)
+	high_hi_frames.resize(frame_count)
 
+	var mid_split_hz: float = clampf(
+		ONSET_MID_SPLIT_HZ,
+		p_bass_max_hz + 40.0,
+		maxf(p_bass_max_hz + 80.0, p_mid_max_hz - 100.0)
+	)
+	var high_split_hz: float = maxf(p_mid_max_hz + 400.0, ONSET_HIGH_SPLIT_HZ)
 	var alpha_bass: float = _compute_lpf_alpha(p_bass_max_hz, mix_rate)
+	var alpha_mid_lo: float = _compute_lpf_alpha(mid_split_hz, mix_rate)
 	var alpha_mid: float = _compute_lpf_alpha(p_mid_max_hz, mix_rate)
+	var alpha_high_lo: float = _compute_lpf_alpha(high_split_hz, mix_rate)
 	var lp_bass: float = 0.0
+	var lp_mid_lo: float = 0.0
 	var lp_mid: float = 0.0
+	var lp_high_lo: float = 0.0
 	var has_progress_cb: bool = p_progress_cb.is_valid()
 	var last_reported_pct: float = -1.0
 
@@ -779,13 +807,19 @@ static func analyze_audio_stream_data(
 			bass_frames[frame_idx] = 0.0
 			mid_frames[frame_idx] = 0.0
 			high_frames[frame_idx] = 0.0
+			mid_lo_frames[frame_idx] = 0.0
+			mid_hi_frames[frame_idx] = 0.0
+			high_lo_frames[frame_idx] = 0.0
+			high_hi_frames[frame_idx] = 0.0
 			continue
 
 		var acc_samples_in_hop: int = 0
 		var sum_sq_total: float = 0.0
 		var sum_sq_bass: float = 0.0
-		var sum_sq_mid: float = 0.0
-		var sum_sq_high: float = 0.0
+		var sum_sq_mid_lo: float = 0.0
+		var sum_sq_mid_hi: float = 0.0
+		var sum_sq_high_lo: float = 0.0
+		var sum_sq_high_hi: float = 0.0
 
 		while acc_samples_in_hop < samples_per_hop:
 			var remaining_in_hop: int = samples_per_hop - acc_samples_in_hop
@@ -799,16 +833,21 @@ static func analyze_audio_stream_data(
 				var stereo_frame: Vector2 = mixed_chunk[s_idx]
 				var sample: float = (stereo_frame.x + stereo_frame.y) * 0.5
 				lp_bass += alpha_bass * (sample - lp_bass)
+				lp_mid_lo += alpha_mid_lo * (sample - lp_mid_lo)
 				lp_mid += alpha_mid * (sample - lp_mid)
+				lp_high_lo += alpha_high_lo * (sample - lp_high_lo)
 
-				var s_bass: float = lp_bass
-				var s_mid: float = lp_mid - lp_bass
-				var s_high: float = sample - lp_mid
+				var s_mid_lo: float = lp_mid_lo - lp_bass
+				var s_mid_hi: float = lp_mid - lp_mid_lo
+				var s_high_lo: float = lp_high_lo - lp_mid
+				var s_high_hi: float = sample - lp_high_lo
 
 				sum_sq_total += sample * sample
-				sum_sq_bass += s_bass * s_bass
-				sum_sq_mid += s_mid * s_mid
-				sum_sq_high += s_high * s_high
+				sum_sq_bass += lp_bass * lp_bass
+				sum_sq_mid_lo += s_mid_lo * s_mid_lo
+				sum_sq_mid_hi += s_mid_hi * s_mid_hi
+				sum_sq_high_lo += s_high_lo * s_high_lo
+				sum_sq_high_hi += s_high_hi * s_high_hi
 
 			acc_samples_in_hop += chunk_count
 
@@ -816,13 +855,21 @@ static func analyze_audio_stream_data(
 			var inv_count: float = 1.0 / float(acc_samples_in_hop)
 			rms_frames[frame_idx] = sqrt(sum_sq_total * inv_count)
 			bass_frames[frame_idx] = sqrt(sum_sq_bass * inv_count)
-			mid_frames[frame_idx] = sqrt(sum_sq_mid * inv_count)
-			high_frames[frame_idx] = sqrt(sum_sq_high * inv_count)
+			mid_frames[frame_idx] = sqrt((sum_sq_mid_lo + sum_sq_mid_hi) * inv_count)
+			high_frames[frame_idx] = sqrt((sum_sq_high_lo + sum_sq_high_hi) * inv_count)
+			mid_lo_frames[frame_idx] = sqrt(sum_sq_mid_lo * inv_count)
+			mid_hi_frames[frame_idx] = sqrt(sum_sq_mid_hi * inv_count)
+			high_lo_frames[frame_idx] = sqrt(sum_sq_high_lo * inv_count)
+			high_hi_frames[frame_idx] = sqrt(sum_sq_high_hi * inv_count)
 		else:
 			rms_frames[frame_idx] = 0.0
 			bass_frames[frame_idx] = 0.0
 			mid_frames[frame_idx] = 0.0
 			high_frames[frame_idx] = 0.0
+			mid_lo_frames[frame_idx] = 0.0
+			mid_hi_frames[frame_idx] = 0.0
+			high_lo_frames[frame_idx] = 0.0
+			high_hi_frames[frame_idx] = 0.0
 
 		if has_progress_cb:
 			var pct: float = float(frame_idx + 1) / float(frame_count)
@@ -837,7 +884,11 @@ static func analyze_audio_stream_data(
 		rms_frames,
 		bass_frames,
 		mid_frames,
-		high_frames
+		high_frames,
+		mid_lo_frames,
+		mid_hi_frames,
+		high_lo_frames,
+		high_hi_frames
 	)
 
 
@@ -875,16 +926,34 @@ static func analyze_wav_stream_data(
 	var bass_frames: PackedFloat32Array = PackedFloat32Array()
 	var mid_frames: PackedFloat32Array = PackedFloat32Array()
 	var high_frames: PackedFloat32Array = PackedFloat32Array()
+	var mid_lo_frames: PackedFloat32Array = PackedFloat32Array()
+	var mid_hi_frames: PackedFloat32Array = PackedFloat32Array()
+	var high_lo_frames: PackedFloat32Array = PackedFloat32Array()
+	var high_hi_frames: PackedFloat32Array = PackedFloat32Array()
 
 	rms_frames.resize(hop_count)
 	bass_frames.resize(hop_count)
 	mid_frames.resize(hop_count)
 	high_frames.resize(hop_count)
+	mid_lo_frames.resize(hop_count)
+	mid_hi_frames.resize(hop_count)
+	high_lo_frames.resize(hop_count)
+	high_hi_frames.resize(hop_count)
 
+	var mid_split_hz: float = clampf(
+		ONSET_MID_SPLIT_HZ,
+		p_bass_max_hz + 40.0,
+		maxf(p_bass_max_hz + 80.0, p_mid_max_hz - 100.0)
+	)
+	var high_split_hz: float = maxf(p_mid_max_hz + 400.0, ONSET_HIGH_SPLIT_HZ)
 	var alpha_bass: float = _compute_lpf_alpha(p_bass_max_hz, float(mix_rate))
+	var alpha_mid_lo: float = _compute_lpf_alpha(mid_split_hz, float(mix_rate))
 	var alpha_mid: float = _compute_lpf_alpha(p_mid_max_hz, float(mix_rate))
+	var alpha_high_lo: float = _compute_lpf_alpha(high_split_hz, float(mix_rate))
 	var lp_bass: float = 0.0
+	var lp_mid_lo: float = 0.0
 	var lp_mid: float = 0.0
+	var lp_high_lo: float = 0.0
 
 	var is_16_bit: bool = format == AudioStreamWAV.FORMAT_16_BITS
 	var is_stereo: bool = p_wav.stereo
@@ -900,12 +969,18 @@ static func analyze_wav_stream_data(
 			bass_frames[hop_idx] = 0.0
 			mid_frames[hop_idx] = 0.0
 			high_frames[hop_idx] = 0.0
+			mid_lo_frames[hop_idx] = 0.0
+			mid_hi_frames[hop_idx] = 0.0
+			high_lo_frames[hop_idx] = 0.0
+			high_hi_frames[hop_idx] = 0.0
 			continue
 
 		var sum_sq_total: float = 0.0
 		var sum_sq_bass: float = 0.0
-		var sum_sq_mid: float = 0.0
-		var sum_sq_high: float = 0.0
+		var sum_sq_mid_lo: float = 0.0
+		var sum_sq_mid_hi: float = 0.0
+		var sum_sq_high_lo: float = 0.0
+		var sum_sq_high_hi: float = 0.0
 
 		var byte_cursor: int = start_sample * bytes_per_frame
 		for _s: int in range(count):
@@ -928,22 +1003,31 @@ static func analyze_wav_stream_data(
 			byte_cursor += bytes_per_frame
 
 			lp_bass += alpha_bass * (sample - lp_bass)
+			lp_mid_lo += alpha_mid_lo * (sample - lp_mid_lo)
 			lp_mid += alpha_mid * (sample - lp_mid)
+			lp_high_lo += alpha_high_lo * (sample - lp_high_lo)
 
-			var s_bass: float = lp_bass
-			var s_mid: float = lp_mid - lp_bass
-			var s_high: float = sample - lp_mid
+			var s_mid_lo: float = lp_mid_lo - lp_bass
+			var s_mid_hi: float = lp_mid - lp_mid_lo
+			var s_high_lo: float = lp_high_lo - lp_mid
+			var s_high_hi: float = sample - lp_high_lo
 
 			sum_sq_total += sample * sample
-			sum_sq_bass += s_bass * s_bass
-			sum_sq_mid += s_mid * s_mid
-			sum_sq_high += s_high * s_high
+			sum_sq_bass += lp_bass * lp_bass
+			sum_sq_mid_lo += s_mid_lo * s_mid_lo
+			sum_sq_mid_hi += s_mid_hi * s_mid_hi
+			sum_sq_high_lo += s_high_lo * s_high_lo
+			sum_sq_high_hi += s_high_hi * s_high_hi
 
 		var inv_count: float = 1.0 / float(count)
 		rms_frames[hop_idx] = sqrt(sum_sq_total * inv_count)
 		bass_frames[hop_idx] = sqrt(sum_sq_bass * inv_count)
-		mid_frames[hop_idx] = sqrt(sum_sq_mid * inv_count)
-		high_frames[hop_idx] = sqrt(sum_sq_high * inv_count)
+		mid_frames[hop_idx] = sqrt((sum_sq_mid_lo + sum_sq_mid_hi) * inv_count)
+		high_frames[hop_idx] = sqrt((sum_sq_high_lo + sum_sq_high_hi) * inv_count)
+		mid_lo_frames[hop_idx] = sqrt(sum_sq_mid_lo * inv_count)
+		mid_hi_frames[hop_idx] = sqrt(sum_sq_mid_hi * inv_count)
+		high_lo_frames[hop_idx] = sqrt(sum_sq_high_lo * inv_count)
+		high_hi_frames[hop_idx] = sqrt(sum_sq_high_hi * inv_count)
 
 		if has_progress_cb:
 			var pct: float = float(hop_idx + 1) / float(hop_count)
@@ -958,7 +1042,11 @@ static func analyze_wav_stream_data(
 		rms_frames,
 		bass_frames,
 		mid_frames,
-		high_frames
+		high_frames,
+		mid_lo_frames,
+		mid_hi_frames,
+		high_lo_frames,
+		high_hi_frames
 	)
 
 
@@ -968,36 +1056,137 @@ static func _finalize_analysis_buffers(
 	p_rms_frames: PackedFloat32Array,
 	p_bass_frames: PackedFloat32Array,
 	p_mid_frames: PackedFloat32Array,
-	p_high_frames: PackedFloat32Array
+	p_high_frames: PackedFloat32Array,
+	p_mid_lo_frames: PackedFloat32Array = PackedFloat32Array(),
+	p_mid_hi_frames: PackedFloat32Array = PackedFloat32Array(),
+	p_high_lo_frames: PackedFloat32Array = PackedFloat32Array(),
+	p_high_hi_frames: PackedFloat32Array = PackedFloat32Array()
 ) -> Dictionary:
-	_normalize_array_in_place(p_rms_frames)
-	_normalize_array_in_place(p_bass_frames)
-	_normalize_array_in_place(p_mid_frames)
-	_normalize_array_in_place(p_high_frames)
-
 	var frame_count: int = p_rms_frames.size()
 	var onset_frames: PackedFloat32Array = PackedFloat32Array()
 	onset_frames.resize(frame_count)
 
-	var prev_bass: float = 0.0
-	var prev_mid: float = 0.0
-	var prev_high: float = 0.0
+	var raw_peak_rms: float = _find_array_peak(p_rms_frames)
+	if frame_count == 0 or raw_peak_rms < OFFLINE_SILENCE_ABS_RMS:
+		for z: int in range(frame_count):
+			p_rms_frames[z] = 0.0
+			p_bass_frames[z] = 0.0
+			p_mid_frames[z] = 0.0
+			p_high_frames[z] = 0.0
+			onset_frames[z] = 0.0
+		return {
+			"duration_sec": p_duration_sec,
+			"bpm_estimate": DEFAULT_BPM,
+			"beat_phase_sec": 0.0,
+			"frame_hop_sec": p_hop_sec,
+			"rms_frames": p_rms_frames,
+			"bass_frames": p_bass_frames,
+			"mid_frames": p_mid_frames,
+			"high_frames": p_high_frames,
+			"onset_frames": onset_frames,
+		}
 
+	var silence_floor_rms: float = maxf(
+		OFFLINE_SILENCE_ABS_RMS,
+		raw_peak_rms * OFFLINE_SILENCE_REL_RMS
+	)
+	var audible_mask: PackedByteArray = PackedByteArray()
+	audible_mask.resize(frame_count)
 	for i: int in range(frame_count):
-		var b_curr: float = p_bass_frames[i]
-		var m_curr: float = p_mid_frames[i]
-		var h_curr: float = p_high_frames[i]
+		audible_mask[i] = 1 if p_rms_frames[i] >= silence_floor_rms else 0
 
-		var db: float = maxf(0.0, b_curr - prev_bass)
-		var dm: float = maxf(0.0, m_curr - prev_mid)
-		var dh: float = maxf(0.0, h_curr - prev_high)
+	_normalize_array_in_place(p_rms_frames, OFFLINE_SILENCE_ABS_RMS)
+	_normalize_array_in_place(p_bass_frames, OFFLINE_BAND_MIN_PEAK)
+	_normalize_array_in_place(p_mid_frames, OFFLINE_BAND_MIN_PEAK)
+	_normalize_array_in_place(p_high_frames, OFFLINE_BAND_MIN_PEAK)
 
-		onset_frames[i] = (db * 1.35) + (dm * 1.00) + (dh * 1.15)
-		prev_bass = b_curr
-		prev_mid = m_curr
-		prev_high = h_curr
+	var has_five_bands: bool = (
+		p_mid_lo_frames.size() == frame_count
+		and p_mid_hi_frames.size() == frame_count
+		and p_high_lo_frames.size() == frame_count
+		and p_high_hi_frames.size() == frame_count
+	)
+	if has_five_bands:
+		_normalize_array_in_place(p_mid_lo_frames, OFFLINE_BAND_MIN_PEAK)
+		_normalize_array_in_place(p_mid_hi_frames, OFFLINE_BAND_MIN_PEAK)
+		_normalize_array_in_place(p_high_lo_frames, OFFLINE_BAND_MIN_PEAK)
+		_normalize_array_in_place(p_high_hi_frames, OFFLINE_BAND_MIN_PEAK)
 
-	_normalize_array_in_place(onset_frames)
+	var gamma: float = ONSET_LOG_COMPRESSION_GAMMA
+	var inv_log_denom: float = 1.0 / log(1.0 + gamma)
+	var soft_w: float = ONSET_SOFT_ATTACK_WEIGHT
+
+	var raw_onsets: PackedFloat32Array = PackedFloat32Array()
+	raw_onsets.resize(frame_count)
+
+	if has_five_bands:
+		var p1_0: float = 0.0
+		var p2_0: float = 0.0
+		var p1_1: float = 0.0
+		var p2_1: float = 0.0
+		var p1_2: float = 0.0
+		var p2_2: float = 0.0
+		var p1_3: float = 0.0
+		var p2_3: float = 0.0
+		var p1_4: float = 0.0
+		var p2_4: float = 0.0
+
+		for i: int in range(frame_count):
+			var l0: float = log(1.0 + (gamma * p_bass_frames[i])) * inv_log_denom
+			var l1: float = log(1.0 + (gamma * p_mid_lo_frames[i])) * inv_log_denom
+			var l2: float = log(1.0 + (gamma * p_mid_hi_frames[i])) * inv_log_denom
+			var l3: float = log(1.0 + (gamma * p_high_lo_frames[i])) * inv_log_denom
+			var l4: float = log(1.0 + (gamma * p_high_hi_frames[i])) * inv_log_denom
+
+			if audible_mask[i] != 0:
+				var d0: float = maxf(0.0, l0 - p1_0) + (soft_w * maxf(0.0, l0 - p2_0))
+				var d1: float = maxf(0.0, l1 - p1_1) + (soft_w * maxf(0.0, l1 - p2_1))
+				var d2: float = maxf(0.0, l2 - p1_2) + (soft_w * maxf(0.0, l2 - p2_2))
+				var d3: float = maxf(0.0, l3 - p1_3) + (soft_w * maxf(0.0, l3 - p2_3))
+				var d4: float = maxf(0.0, l4 - p1_4) + (soft_w * maxf(0.0, l4 - p2_4))
+				raw_onsets[i] = (d0 * 1.25) + (d1 * 1.15) + (d2 * 1.15) + (d3 * 1.10) + (d4 * 0.95)
+			else:
+				raw_onsets[i] = 0.0
+
+			p2_0 = p1_0
+			p1_0 = l0
+			p2_1 = p1_1
+			p1_1 = l1
+			p2_2 = p1_2
+			p1_2 = l2
+			p2_3 = p1_3
+			p1_3 = l3
+			p2_4 = p1_4
+			p1_4 = l4
+	else:
+		var p1_b: float = 0.0
+		var p2_b: float = 0.0
+		var p1_m: float = 0.0
+		var p2_m: float = 0.0
+		var p1_h: float = 0.0
+		var p2_h: float = 0.0
+
+		for i: int in range(frame_count):
+			var lb: float = log(1.0 + (gamma * p_bass_frames[i])) * inv_log_denom
+			var lm: float = log(1.0 + (gamma * p_mid_frames[i])) * inv_log_denom
+			var lh: float = log(1.0 + (gamma * p_high_frames[i])) * inv_log_denom
+
+			if audible_mask[i] != 0:
+				var db: float = maxf(0.0, lb - p1_b) + (soft_w * maxf(0.0, lb - p2_b))
+				var dm: float = maxf(0.0, lm - p1_m) + (soft_w * maxf(0.0, lm - p2_m))
+				var dh: float = maxf(0.0, lh - p1_h) + (soft_w * maxf(0.0, lh - p2_h))
+				raw_onsets[i] = (db * 1.30) + (dm * 1.15) + (dh * 1.10)
+			else:
+				raw_onsets[i] = 0.0
+
+			p2_b = p1_b
+			p1_b = lb
+			p2_m = p1_m
+			p1_m = lm
+			p2_h = p1_h
+			p1_h = lh
+
+	_normalize_onsets_with_local_agc(raw_onsets, audible_mask, p_hop_sec, onset_frames)
 	var bpm_estimate: float = _estimate_bpm_from_onsets(onset_frames, p_hop_sec)
 	var beat_phase_sec: float = estimate_beat_phase_sec(onset_frames, p_hop_sec, bpm_estimate)
 
@@ -1012,6 +1201,59 @@ static func _finalize_analysis_buffers(
 		"high_frames": p_high_frames,
 		"onset_frames": onset_frames,
 	}
+
+
+static func _normalize_onsets_with_local_agc(
+	p_raw_onsets: PackedFloat32Array,
+	p_audible_mask: PackedByteArray,
+	p_hop_sec: float,
+	p_out_onsets: PackedFloat32Array
+) -> void:
+	var count: int = p_raw_onsets.size()
+	if count == 0:
+		return
+
+	var global_max: float = _find_array_peak(p_raw_onsets)
+	if global_max <= EPSILON:
+		for z: int in range(count):
+			p_out_onsets[z] = 0.0
+		return
+
+	var radius: int = maxi(10, int(round(ONSET_LOCAL_AGC_RADIUS_SEC / maxf(MIN_HOP_SEC, p_hop_sec))))
+	var inv_global: float = 1.0 / global_max
+	var agc_floor: float = global_max * ONSET_LOCAL_AGC_FLOOR_RATIO
+
+	# O(N) sliding window maximum using a preallocated monotonic deque over [i - radius, i + radius]
+	var deque_idx: PackedInt32Array = PackedInt32Array()
+	deque_idx.resize(count)
+	var head: int = 0
+	var tail: int = 0
+	var right_cursor: int = 0
+
+	for i: int in range(count):
+		var win_right: int = mini(count - 1, i + radius)
+		while right_cursor <= win_right:
+			var v_add: float = p_raw_onsets[right_cursor]
+			while tail > head and p_raw_onsets[deque_idx[tail - 1]] <= v_add:
+				tail -= 1
+			deque_idx[tail] = right_cursor
+			tail += 1
+			right_cursor += 1
+
+		var win_left: int = i - radius
+		while head < tail and deque_idx[head] < win_left:
+			head += 1
+
+		if p_audible_mask[i] == 0:
+			p_out_onsets[i] = 0.0
+			continue
+
+		var raw_val: float = p_raw_onsets[i]
+		var local_peak: float = p_raw_onsets[deque_idx[head]] if head < tail else global_max
+		var denom: float = maxf(agc_floor, local_peak)
+		var global_norm: float = clampf(raw_val * inv_global, 0.0, 1.0)
+		var local_norm: float = clampf(raw_val / denom, 0.0, 1.0)
+		p_out_onsets[i] = clampf(lerpf(global_norm, local_norm, ONSET_LOCAL_AGC_BLEND), 0.0, 1.0)
 
 
 static func _estimate_bpm_from_onsets(p_onset_frames: PackedFloat32Array, p_hop_sec: float) -> float:
@@ -1311,14 +1553,25 @@ static func _compute_lpf_alpha(p_cutoff_hz: float, p_mix_rate: float) -> float:
 	return clampf(omega / (omega + maxf(1.0, p_mix_rate)), 0.0001, 0.9999)
 
 
-static func _normalize_array_in_place(p_array: PackedFloat32Array) -> void:
+static func _find_array_peak(p_array: PackedFloat32Array) -> float:
 	var count: int = p_array.size()
 	var peak: float = 0.0
 	for i: int in range(count):
 		if p_array[i] > peak:
 			peak = p_array[i]
+	return peak
 
-	if peak <= EPSILON:
+
+static func _normalize_array_in_place(
+	p_array: PackedFloat32Array,
+	p_min_peak: float = EPSILON
+) -> void:
+	var count: int = p_array.size()
+	var peak: float = _find_array_peak(p_array)
+
+	if peak < maxf(EPSILON, p_min_peak):
+		for i: int in range(count):
+			p_array[i] = 0.0
 		return
 
 	var inv_peak: float = 1.0 / peak
