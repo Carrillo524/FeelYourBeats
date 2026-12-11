@@ -154,7 +154,7 @@ const POLYGON_BAND_SILENCE_RELEASE_RATE: float = 7.8
 const POLYGON_BEAT_DECAY_RATE: float = 4.2
 const POLYGON_DROP_DECAY_RATE: float = 2.0
 const POLYGON_MAX_RGB_CHANNEL: float = 0.92
-const POLYGON_MAX_FILL_ALPHA: float = 0.38
+const POLYGON_MAX_FILL_ALPHA: float = 0.46
 const POLYGON_BASE_TOP_COLOR: Color = Color(0.018, 0.022, 0.068, 1.0)
 const POLYGON_BASE_BOTTOM_COLOR: Color = Color(0.044, 0.020, 0.096, 1.0)
 const POLYGON_COLOR_CENTER_CYAN: Color = Color(0.14, 0.88, 0.92, 1.0)
@@ -1229,18 +1229,18 @@ func get_polygon_max_height_ratio(p_bounds: Vector2 = Vector2.ZERO) -> float:
 
 func get_polygon_glow_intensity() -> float:
 	var drop_factor: float = _compute_polygon_drop_factor()
-	return clampf((0.45 + (_polygon_beat_boost * 0.25) + (drop_factor * 0.55)) * _audio_activity_weight, 0.0, 1.0)
+	return clampf((0.45 + (_polygon_beat_boost * 0.25) + (drop_factor * 0.70)) * _audio_activity_weight, 0.0, 1.25)
 
 
 func get_polygon_blur_multiplier() -> float:
 	var drop_factor: float = _compute_polygon_drop_factor()
-	return 1.0 + ((_polygon_beat_boost * 0.28) + (drop_factor * 0.95)) * _audio_activity_weight
+	return 1.0 + ((_polygon_beat_boost * 0.28) + (drop_factor * 1.18)) * _audio_activity_weight
 
 
 func get_polygon_fill_alpha() -> float:
 	var drop_factor: float = _compute_polygon_drop_factor()
 	var beat_drive: float = clampf((_polygon_beat_boost * 0.65) + (_smoothed_bass * 0.35), 0.0, 1.0)
-	return clampf((0.16 + (beat_drive * 0.10) + (drop_factor * 0.12)) * _audio_activity_weight, 0.0, POLYGON_MAX_FILL_ALPHA)
+	return clampf((0.16 + (beat_drive * 0.10) + (drop_factor * 0.20)) * _audio_activity_weight, 0.0, POLYGON_MAX_FILL_ALPHA)
 
 
 func get_polygon_curve_points_for_bounds(p_bounds: Vector2 = Vector2.ZERO) -> PackedVector2Array:
@@ -2525,13 +2525,13 @@ func _draw_polygon_backdrop() -> void:
 	var blur_mult: float = get_polygon_blur_multiplier()
 	var body_alpha: float = get_polygon_fill_alpha()
 
-	# 1. Full-body ambient atmospheric bloom behind the spectrum (intensifies on beats & Drops)
+	# 1. Full-body ambient atmospheric bloom behind the spectrum (intensifies +25% on Drops)
 	var veil_strength: float = clampf((_polygon_beat_boost * 0.30) + (drop_factor * 0.70), 0.0, 1.0)
 	if veil_strength > 0.02:
 		var veil_h: float = minf(h, (peak_height_px + (160.0 * blur_mult * scale_unit)))
 		var veil_top_y: float = maxf(0.0, h - veil_h)
 		var veil_col: Color = _sample_polygon_neon_color(0.32, drop_factor)
-		var veil_alpha: float = clampf(veil_strength * 0.16 * _audio_activity_weight, 0.0, 0.18)
+		var veil_alpha: float = clampf(veil_strength * (0.16 + (drop_factor * 0.05)) * _audio_activity_weight, 0.0, 0.225)
 		_quad_pts_buf[0] = Vector2(0.0, veil_top_y)
 		_quad_pts_buf[1] = Vector2(w, veil_top_y)
 		_quad_pts_buf[2] = Vector2(w, h)
@@ -2544,7 +2544,7 @@ func _draw_polygon_backdrop() -> void:
 
 	# 2. Precompute uniform, beat- and drop-reactive neon body colors (RGB strictly <= 0.92)
 	var point_count: int = _polygon_curve_pts.size()
-	var body_luma_lift: float = clampf((_polygon_beat_boost * 0.10) + (drop_factor * 0.16), 0.0, 0.24)
+	var body_luma_lift: float = clampf((_polygon_beat_boost * 0.10) + (drop_factor * 0.24), 0.0, 0.32)
 	for i: int in range(point_count):
 		var u: float = float(i) / float(maxi(1, point_count - 1))
 		var dist_center: float = absf((u * 2.0) - 1.0)
@@ -2560,11 +2560,11 @@ func _draw_polygon_backdrop() -> void:
 	# 3. Seamless full-body luminous silhouette + smooth diffused upward blur (ZERO outline strokes)
 	var blur_reach_px: float = (42.0 * blur_mult) * scale_unit
 	var outer_blur_reach_px: float = blur_reach_px * 2.15
-	var blur_alpha: float = clampf(body_alpha * lerpf(0.72, 0.96, clampf(glow_intensity, 0.0, 1.0)), 0.0, 0.34)
+	var blur_alpha: float = clampf(body_alpha * lerpf(0.72, 1.05, clampf(glow_intensity / 1.25, 0.0, 1.0)), 0.0, 0.425)
 	var outer_blur_alpha: float = clampf(
-		((_polygon_beat_boost * 0.06) + (drop_factor * 0.14)) * _audio_activity_weight,
+		((_polygon_beat_boost * 0.06) + (drop_factor * 0.19)) * _audio_activity_weight,
 		0.0,
-		0.18
+		0.225
 	)
 	var draw_outer_blur: bool = _vfx_relief_scale >= 0.75 and outer_blur_alpha > 0.004
 

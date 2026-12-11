@@ -1463,7 +1463,13 @@ func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 
 	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(raw_bytes, cleaned)
 	if detected_ext.is_empty() or not SUPPORTED_AUDIO_EXTENSIONS.has(detected_ext):
-		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG o WAV)."}
+		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(raw_bytes, cleaned)
+		if not unsupported_codec.is_empty():
+			return {
+				"ok": false,
+				"error": "Formato %s no soportado por el motor (usa MP3, OGG Vorbis o WAV)." % unsupported_codec,
+			}
+		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG Vorbis o WAV)."}
 
 	var display_title: String = _resolve_imported_song_title(cleaned, raw_bytes, "")
 

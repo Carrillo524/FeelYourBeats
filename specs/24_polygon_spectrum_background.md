@@ -74,10 +74,10 @@
   - En **Drop** y beats, la luminosidad y saturación se elevan de forma uniforme en **todo el cuerpo** con canales capados `<= 0.92` (sin saturar a blanco puro).
 - **Capas de renderizado (sin contorno de línea — cuerpo uniforme + blur atmosférico continuo):**
   1. Gradiente vertical oscuro base (`POLYGON_BASE_TOP_COLOR` → `POLYGON_BASE_BOTTOM_COLOR`).
-  2. Velo atmosférico difuso detrás del espectro (se intensifica en beats y Drops, alpha `<= 0.18`).
-  3. Halo de blur atmosférico amplio proyectado suavemente hacia arriba desde toda la silueta mediante `GradientTexture2D` (`_polygon_blur_up_texture`), expandiéndose con beats y Drops.
-  4. Halo difuminado de transición continua pegado a la cresta (`0` líneas/trazos de contorno).
-  5. Cuerpo uniforme luminoso (`_polygon_body_texture`, `alpha <= 0.38`) desde la curva hasta el borde inferior, cuya intensidad y color reaccionan por completo a beats y Drops.
+  2. Velo atmosférico difuso detrás del espectro (se intensifica en beats y +25 % en Drops, alpha `<= 0.225`).
+  3. Halo de blur atmosférico amplio proyectado suavemente hacia arriba desde toda la silueta mediante `GradientTexture2D` (`_polygon_blur_up_texture`), expandiéndose con beats y Drops (`<= 0.225`).
+  4. Halo difuminado de transición continua pegado a la cresta (`0` líneas/trazos de contorno, `<= 0.425` en Drop).
+  5. Cuerpo uniforme luminoso (`_polygon_body_texture`, `alpha <= 0.46` en Drop) desde la curva hasta el borde inferior, cuya intensidad y color reaccionan por completo a beats y Drops.
   6. `_draw_global_note_hit_flashes(bounds)` para compatibilidad total con los efectos de acierto (`Clásico`, `Estrella`, `Corona`).
 
 ### 4.3 Integración con Compuerta de Silencio (Spec 23)
@@ -89,6 +89,6 @@
 1. **Persistencia y sanitización:** `ReactiveBackgroundConfig` acepta `"polygon"`, `"poligono"`, `"polígono"` y `"espectro"`, lo guarda y carga correctamente en `user_settings.cfg` y devuelve etiqueta `"Espectro"`.
 2. **Multibanda bajo demanda:** `AudioAnalyzer.is_multi_band_enabled()` es `true` solo cuando el estilo activo es `polygon`, y `false` al cambiar a `classic`, `nebula`, `aurora` o `eclipse`. Las `16` bandas logarítmicas cubren estrictamente `32 Hz .. 12800 Hz` en orden creciente.
 3. **Simetría exacta y responsividad:** Tanto en `1080×1920` (`9:16`) como en `1920×1080` (`16:9`), los puntos de la curva generados en `_polygon_curve_pts` son horizontalmente simétricos respecto a `width * 0.5` (`abs(y[i] - y[N - 1 - i]) < 0.01`), respetan la cota de altura máxima (`y >= h * (1.0 - max_height_ratio)`) y mantienen RGB `<= 0.92`.
-4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.38` y RGB `<= 0.92`.
+4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()` hasta `1.25`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.46` y RGB `<= 0.92`.
 5. **Silencio limpio:** En silencio sostenido, todas las bandas suavizadas convergen a `0.0`, el drop boost converge a `0.0` y los beats de `DSPClock` no disparan pulsos en `"Espectro"`.
 6. **UI de Ajustes:** `MainMenu` crea el botón `BackgroundStyle_polygon` con etiqueta `"Espectro"` y al seleccionarlo aplica el estilo en vivo y lo persiste.

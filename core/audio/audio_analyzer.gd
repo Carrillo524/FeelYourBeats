@@ -237,19 +237,68 @@ func _process(p_delta: float) -> void:
 		_sample_multi_band_spectrum()
 
 
+static func _bytes_contain_ascii(p_bytes: PackedByteArray, p_needle: String, p_max_scan: int = 96) -> bool:
+	var needle_bytes: PackedByteArray = p_needle.to_ascii_buffer()
+	var n_len: int = needle_bytes.size()
+	var limit: int = mini(p_bytes.size(), p_max_scan)
+	if n_len <= 0 or limit < n_len:
+		return false
+	for i: int in range(limit - n_len + 1):
+		var matched: bool = true
+		for j: int in range(n_len):
+			if p_bytes[i + j] != needle_bytes[j]:
+				matched = false
+				break
+		if matched:
+			return true
+	return false
+
+
+static func detect_unsupported_codec_label(
+	p_bytes: PackedByteArray,
+	p_fallback_path: String = ""
+) -> String:
+	var byte_count: int = p_bytes.size()
+	if byte_count >= 4:
+		if p_bytes[0] == 0x4F and p_bytes[1] == 0x67 and p_bytes[2] == 0x67 and p_bytes[3] == 0x53:
+			if _bytes_contain_ascii(p_bytes, "OpusHead", 96):
+				return "OPUS"
+			if _bytes_contain_ascii(p_bytes, "FLAC", 64):
+				return "FLAC (Ogg)"
+		if p_bytes[0] == 0x66 and p_bytes[1] == 0x4C and p_bytes[2] == 0x61 and p_bytes[3] == 0x43:
+			return "FLAC"
+	if byte_count >= 8:
+		# ISO Base Media / MP4 / M4A: "ftyp" at offset 4
+		if p_bytes[4] == 0x66 and p_bytes[5] == 0x74 and p_bytes[6] == 0x79 and p_bytes[7] == 0x70:
+			return "M4A / AAC"
+
+	var ext: String = p_fallback_path.get_extension().to_lower()
+	match ext:
+		"m4a", "aac", "mp4":
+			return "M4A / AAC"
+		"opus":
+			return "OPUS"
+		"flac":
+			return "FLAC"
+		_:
+			return ""
+
+
 static func detect_audio_extension_from_bytes(
 	p_bytes: PackedByteArray,
 	p_fallback_path: String = ""
 ) -> String:
 	var byte_count: int = p_bytes.size()
 	if byte_count >= 4:
-		# OGG Vorbis: "OggS"
+		# OGG container: "OggS" — ONLY accept Ogg Vorbis (reject Ogg Opus / Ogg FLAC)
 		if (
 			p_bytes[0] == 0x4F
 			and p_bytes[1] == 0x67
 			and p_bytes[2] == 0x67
 			and p_bytes[3] == 0x53
 		):
+			if _bytes_contain_ascii(p_bytes, "OpusHead", 96) or _bytes_contain_ascii(p_bytes, "FLAC", 64):
+				return ""
 			return "ogg"
 		# MP3 with ID3v2 header: "ID3"
 		if p_bytes[0] == 0x49 and p_bytes[1] == 0x44 and p_bytes[2] == 0x33:
@@ -286,7 +335,7 @@ static func detect_audio_extension_from_bytes(
 	return ""
 
 
-static func _read_file_header_bytes(p_path: String, p_max_bytes: int = 32) -> PackedByteArray:
+static func _read_file_header_bytes(p_path: String, p_max_bytes: int = 96) -> PackedByteArray:
 	var file: FileAccess = FileAccess.open(p_path, FileAccess.READ)
 	if file == null:
 		return PackedByteArray()
