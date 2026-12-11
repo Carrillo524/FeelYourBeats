@@ -67,12 +67,8 @@ const FIREWORK_NEON_COLORS: Array[Color] = [
 ]
 
 const MAX_ZOOM_FADE_GHOSTS: int = 24
-const ZOOM_FADE_DURATION_SEC: float = 0.24
-const ZOOM_FADE_MAX_SCALE_X: float = 1.12
-const ZOOM_FADE_MAX_SCALE_Y: float = 2.45
-const ZOOM_FADE_MAX_SCALE: float = ZOOM_FADE_MAX_SCALE_Y
-const ZOOM_FADE_RISE_PX: float = 22.0
-const ZOOM_FADE_FILL_DURATION_SEC: float = 0.06
+const ZOOM_FADE_DURATION_SEC: float = 0.22
+const ZOOM_FADE_MAX_SCALE: float = 1.35
 
 const MAX_FRACTURE_SHARDS: int = 84
 const FRACTURE_SHARDS_PERFECT: int = 7
@@ -1010,16 +1006,7 @@ static func get_firework_droplet_base_radius() -> float:
 static func compute_zoom_fade_scale(p_progress: float) -> float:
 	var t: float = clampf(p_progress, 0.0, 1.0)
 	var eased: float = 1.0 - pow(1.0 - t, 2.2)
-	return lerpf(1.0, ZOOM_FADE_MAX_SCALE_Y, eased)
-
-
-static func compute_zoom_fade_scale_vec(p_progress: float) -> Vector2:
-	var t: float = clampf(p_progress, 0.0, 1.0)
-	var eased: float = 1.0 - pow(1.0 - t, 2.2)
-	return Vector2(
-		lerpf(1.0, ZOOM_FADE_MAX_SCALE_X, eased),
-		lerpf(1.0, ZOOM_FADE_MAX_SCALE_Y, eased)
-	)
+	return lerpf(1.0, ZOOM_FADE_MAX_SCALE, eased)
 
 
 func get_active_vanish_counts() -> Dictionary:
@@ -1041,12 +1028,6 @@ func get_active_vanish_counts() -> Dictionary:
 		"fracture": fr,
 		"ripple": get_active_ripple_count(),
 	}
-
-
-static func compute_zoom_fade_fill_alpha(p_age_sec: float) -> float:
-	if p_age_sec >= ZOOM_FADE_FILL_DURATION_SEC:
-		return 0.0
-	return clampf(1.0 - (maxf(0.0, p_age_sec) / ZOOM_FADE_FILL_DURATION_SEC), 0.0, 1.0)
 
 
 static func compute_fracture_edge_fade(
@@ -1883,49 +1864,28 @@ func _draw_vanish_effects() -> void:
 		# Bright specular highlight inside the rounded droplet head
 		draw_circle(p_head, head_r * 0.48, core_col)
 
-	# 2. Zoom + Fade hollow lane-confined luminous frame (X: 1.0->1.12, Y: 1.0->2.45, quick fill clear in 0.06s)
+	# 2. Zoom + Fade expanding ghosts (scale 1.0 -> 1.35, alpha 1.0 -> 0.0)
 	for j: int in range(_zf_active.size()):
 		if _zf_active[j] == 0:
 			continue
 		var dur: float = maxf(0.01, _zf_duration[j])
-		var age_sec: float = _zf_age[j]
-		var t: float = clampf(age_sec / dur, 0.0, 1.0)
-		var eased_lift: float = 1.0 - pow(1.0 - t, 2.2)
-		var scale_vec: Vector2 = compute_zoom_fade_scale_vec(t)
-		var fade: float = (1.0 - t) * (1.0 - (t * 0.20))
-		var base_sz: Vector2 = _zf_base_size[j]
-		var max_lane_w: float = maxf(12.0, _lane_width - 4.0)
-		var sz: Vector2 = Vector2(
-			minf(base_sz.x * scale_vec.x, max_lane_w),
-			base_sz.y * scale_vec.y
-		)
-		var center: Vector2 = _zf_center[j] - Vector2(0.0, ZOOM_FADE_RISE_PX * eased_lift)
+		var t: float = clampf(_zf_age[j] / dur, 0.0, 1.0)
+		var scale_f: float = compute_zoom_fade_scale(t)
+		var fade: float = (1.0 - t) * (1.0 - (t * 0.30))
+		var sz: Vector2 = _zf_base_size[j] * scale_f
+		var center: Vector2 = _zf_center[j]
 		var col: Color = _zf_color[j]
-		var frame_rect: Rect2 = Rect2(center - (sz * 0.5), sz)
 
-		# Brief initial solid flash that empties out within the first 0.06s
-		var fill_alpha: float = compute_zoom_fade_fill_alpha(age_sec)
-		if fill_alpha > 0.01:
-			draw_rect(
-				frame_rect,
-				Color(lerpf(col.r, 1.0, 0.35), lerpf(col.g, 1.0, 0.35), lerpf(col.b, 1.0, 0.35), fill_alpha * 0.62),
-				true
-			)
-
-		# Crisp high-contrast hollow expanding neon frame staying cleanly inside its own lane
-		var stroke_w: float = lerpf(6.0, 2.2, t)
-		if _vfx_relief_scale >= 0.75:
-			draw_rect(
-				frame_rect,
-				Color(col.r, col.g, col.b, fade * 0.48),
-				false,
-				stroke_w * 2.5
-			)
+		var halo_sz: Vector2 = sz + Vector2(16.0, 12.0)
 		draw_rect(
-			frame_rect,
-			Color(lerpf(col.r, 1.0, 0.52), lerpf(col.g, 1.0, 0.52), lerpf(col.b, 1.0, 0.52), minf(1.0, fade * 1.15)),
-			false,
-			stroke_w
+			Rect2(center - (halo_sz * 0.5), halo_sz),
+			Color(col.r, col.g, col.b, fade * 0.26),
+			true
+		)
+		draw_rect(
+			Rect2(center - (sz * 0.5), sz),
+			Color(lerpf(col.r, 1.0, 0.25), lerpf(col.g, 1.0, 0.25), lerpf(col.b, 1.0, 0.25), fade * 0.85),
+			true
 		)
 
 	# 3. Fracture polygonal shards falling rapidly with bottom-edge fade (0 allocations via _fr_world_poly_buf)

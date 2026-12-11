@@ -23,7 +23,7 @@ Para eliminar definitivamente las colisiones visuales entre efectos en el punto 
 
 ### 2.2 `EFECTO DE IMPACTO` (`gameplay/lane_field.gd` + `vfx/touch_effect_renderer.gd`)
 1. **`FireWork`:** radio de explosión ampliado para escapar del pulgar (`PERFECT 170 px`, `GREAT 144 px`, `GOOD 118 px`), gotas alargadas más gruesas (`FIREWORK_DROPLET_BASE_RADIUS_PX = 8.0`) y estelas neón más largas (`28..44 px`).
-2. **`Zoom + Fade`:** expansión **asimétrica confinada al carril** para nunca invadir carriles vecinos (`X: 1.0 → 1.12`, `Y: 1.0 → 2.45`), marco luminoso hueco de alto contraste (relleno se vacía en `0.06 s`) con elevación `22 px`.
+2. **`Zoom + Fade`:** conservado con su comportamiento original sólido (`1.0 → 1.35` en `0.22 s`, relleno luminoso blanqueado + halo exterior que se desvanece suavemente de `1.0 → 0.0`).
 3. **`Fractura`:** caída rápida con peso real (`vy = 480..820 px/s`, `g = 3000 px/s²`, rotación `±9.5 rad/s`, vida `0.52 s`), opacidad alta (`0.92 → 0.82`) durante el trayecto, fade rápido solo en el último `22 %` cerca del borde inferior (`size.y`) y reciclaje al salir por abajo.
 4. **`Onda`:** doble anillo concéntrico desfasado (`148 px` exterior + `114 px` interior tras `t > 0.14`) en blanco-hielo / azul eléctrico, con tinte sutil por grado al usarse como impacto.
 5. **`Doble Rombo`:** radio ampliado para escapar del pulgar en móvil (`rombo trasero 22 → 112 px` CCW contorno nítido; `rombo delantero 14 → 64 px` CW sólido con desvanecimiento fluido, `0.40 s`).
@@ -46,7 +46,7 @@ Para eliminar definitivamente las colisiones visuales entre efectos en el punto 
 ## 4. Criterios de Aceptación Verificables
 1. `GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS` contiene los 6 estilos, los persiste y sanitiza correctamente.
 2. En `LaneField`, un toque en carril vacío genera el `touch_effect` configurado, mientras que un toque que acierta una nota **suprime** el ripple táctil crudo y emite **únicamente** el `vanish_effect` elegido (0 colisión `Onda` + `FireWork` o `Onda` + `Zoom + Fade`).
-3. `Zoom + Fade` mantiene `scale_x <= 1.15` (sin invadir carriles vecinos) y `scale_y >= 2.3` (visible arriba/abajo del pulgar).
+3. `Zoom + Fade` mantiene su comportamiento original (`compute_zoom_fade_scale(1.0) == 1.35`, `ZOOM_FADE_DURATION_SEC == 0.22`, relleno sólido con halo desvaneciente).
 4. `FireWork` alcanza `>= 160 px` en `PERFECT` con radio `8.0 px`; `Doble Rombo` alcanza `>= 105 px`; `Onda` alcanza `148 px`; `Figura Musical` sube `108 px`; `Fractura` cae rápido hasta el borde inferior con fade solo en el último 22 %.
 5. `Clásico`, `Estrella` y `Corona` diferencian visualmente `PERFECT`/`GREAT`/`GOOD` sin primitivas de línea.
 6. `MainMenu` expone los `3 + 6 + 3` botones en Ajustes con `MOUSE_FILTER_PASS` y 0 errores en Godot 4.7.2 headless.
