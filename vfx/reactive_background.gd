@@ -27,8 +27,17 @@ static var _cached_star_arm_directions: PackedVector2Array = PackedVector2Array(
 const CROWN_BASE_CYAN_TURQUOISE: Color = Color(0.22, 0.94, 0.96, 1.0)
 const CROWN_TOP_VIOLET_NEON: Color = Color(0.56, 0.38, 1.0, 1.0)
 const CROWN_CORE_BRIGHT: Color = Color(0.46, 0.98, 0.98, 1.0)
+const CLASSIC_GRADE_PERFECT_COLOR: Color = Color(0.68, 1.0, 0.96, 1.0)
+const CLASSIC_GRADE_GREAT_COLOR: Color = Color(0.24, 0.90, 1.0, 1.0)
+const CLASSIC_GRADE_GOOD_COLOR: Color = Color(0.26, 0.62, 0.98, 1.0)
+const STAR_UPPER_ARM_LEN_RATIO: float = 2.85
+const STAR_LOWER_ARM_LEN_RATIO: float = 1.60
+const STAR_OUTER_HW_BASE_RATIO: float = 0.24
+const STAR_OUTER_HW_DROP_RATIO: float = 0.30
+const STAR_CORE_HW_BASE_RATIO: float = 0.085
+const STAR_CORE_HW_DROP_RATIO: float = 0.115
 const DEFAULT_HIT_LINE_NORMALIZED_Y: float = 0.75
-const LANE_FLASH_DECAY_PER_SEC: float = 5.5
+const LANE_FLASH_DECAY_PER_SEC: float = 4.6
 const ENERGY_LERP_SPEED: float = 6.0
 const SPECTRUM_ATTACK_SPEED: float = 14.0
 const SPECTRUM_DECAY_SPEED: float = 6.5
@@ -187,6 +196,7 @@ var _current_energy: float = 0.0
 var _target_energy: float = 0.0
 var _current_tier: int = 0
 var _lane_flashes: Vector4 = Vector4.ZERO
+var _lane_flash_grades: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
 var _target_bass: float = 0.0
 var _target_mid: float = 0.0
 var _target_high: float = 0.0
@@ -1685,12 +1695,16 @@ func _on_note_judged(p_lane: int, p_grade: int, _p_error_ms: float, _p_combo: in
 	match p_lane:
 		0:
 			_lane_flashes.x = maxf(_lane_flashes.x, flash_strength)
+			_lane_flash_grades[0] = p_grade
 		1:
 			_lane_flashes.y = maxf(_lane_flashes.y, flash_strength)
+			_lane_flash_grades[1] = p_grade
 		2:
 			_lane_flashes.z = maxf(_lane_flashes.z, flash_strength)
+			_lane_flash_grades[2] = p_grade
 		3:
 			_lane_flashes.w = maxf(_lane_flashes.w, flash_strength)
+			_lane_flash_grades[3] = p_grade
 		_:
 			pass
 
@@ -2673,6 +2687,22 @@ func _draw_global_note_hit_flashes(p_bounds: Vector2) -> void:
 			_draw_classic_diffused_hit_flashes(self, p_bounds)
 
 
+static func get_classic_hit_color_for_grade(p_grade: int) -> Color:
+	match p_grade:
+		HitJudge.JudgmentGrade.PERFECT:
+			return CLASSIC_GRADE_PERFECT_COLOR
+		HitJudge.JudgmentGrade.GREAT:
+			return CLASSIC_GRADE_GREAT_COLOR
+		_:
+			return CLASSIC_GRADE_GOOD_COLOR
+
+
+func get_lane_flash_grade(p_lane_idx: int) -> int:
+	if p_lane_idx >= 0 and p_lane_idx < _lane_flash_grades.size():
+		return _lane_flash_grades[p_lane_idx]
+	return HitJudge.JudgmentGrade.GREAT
+
+
 func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -> void:
 	if p_canvas == null or _hit_beam_texture == null:
 		return
@@ -2680,8 +2710,8 @@ func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2)
 	var h: float = p_bounds.y
 	var hit_zone_y: float = get_synced_judgment_line_local_y()
 	var drop_factor: float = get_hit_effect_drop_factor()
-	var up_reach: float = h * lerpf(0.58, 0.78, drop_factor)
-	var down_reach: float = h * lerpf(0.24, 0.36, drop_factor)
+	var up_reach: float = h * lerpf(0.62, 0.80, drop_factor)
+	var down_reach: float = h * lerpf(0.20, 0.30, drop_factor)
 	var top_y: float = maxf(0.0, hit_zone_y - up_reach)
 	var bottom_y: float = minf(h, hit_zone_y + down_reach)
 	var drop_bright: float = 1.0 + (drop_factor * 0.28)
@@ -2694,34 +2724,59 @@ func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2)
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)
 		var lane_w: float = lane_rect.size.x
 		var cx: float = lane_rect.position.x + (lane_w * 0.5)
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var accent_col: Color = Color(0.20, 0.85, 1.0, 1.0)
-		var beam_col: Color = accent_col.lerp(
-			Color(0.55, 1.0, 0.96, 1.0),
-			clampf((perfect_boost * 0.55) + (drop_factor * 0.22), 0.0, 0.80)
+		var grade: int = get_lane_flash_grade(lane_idx)
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var grade_col: Color = get_classic_hit_color_for_grade(grade)
+		var beam_col: Color = grade_col.lerp(
+			Color(0.88, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.28 * e) + (drop_factor * 0.20), 0.0, 0.52)
 		)
 
-		# 1. Bidirectional wide diffused vertical glow (up & down from hit line, intensifying in Drops)
-		var wide_hw: float = lane_w * lerpf(0.96, 1.12, drop_factor)
+		# 1. Bidirectional contrasted vertical column (living upward toward combo sightline)
+		var wide_hw: float = lane_w * lerpf(0.76, 0.92, drop_factor)
 		var wide_alpha: float = clampf(e * 0.44 * drop_bright, 0.0, 0.54)
 		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, top_y, hit_zone_y, beam_col, 0.0, wide_alpha)
-		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, hit_zone_y, bottom_y, beam_col, wide_alpha, 0.0)
+		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, hit_zone_y, bottom_y, beam_col, wide_alpha * 0.78, 0.0)
 
-		# 2. Inner luminous soft core on stronger / PERFECT hits
-		if perfect_boost > 0.01 or drop_factor > 0.25:
-			var core_strength: float = clampf(maxf(perfect_boost, e * drop_factor * 0.72), 0.0, 1.0)
-			var core_hw: float = lane_w * lerpf(0.46, 0.56, drop_factor)
-			var core_alpha: float = clampf(core_strength * 0.36 * drop_bright, 0.0, 0.46)
-			var core_top_y: float = maxf(top_y, hit_zone_y - (up_reach * 0.78))
-			var core_bot_y: float = minf(bottom_y, hit_zone_y + (down_reach * 0.82))
-			_draw_vertical_tapered_beam(p_canvas, cx, core_hw, core_top_y, hit_zone_y, beam_col, 0.0, core_alpha)
-			_draw_vertical_tapered_beam(p_canvas, cx, core_hw, hit_zone_y, core_bot_y, beam_col, core_alpha, 0.0)
+		# 2. Defined inner ascending core (contrasted per grade so hits read clearly in upper vision)
+		var core_hw: float = lane_w * lerpf(0.38, 0.48, drop_factor)
+		var core_alpha: float = clampf(((e * 0.40) + (perfect_boost * e * 0.16)) * drop_bright, 0.0, 0.56)
+		var core_top_y: float = maxf(top_y, hit_zone_y - (up_reach * 0.84))
+		var core_bot_y: float = minf(bottom_y, hit_zone_y + (down_reach * 0.72))
+		_draw_vertical_tapered_beam(p_canvas, cx, core_hw, core_top_y, hit_zone_y, beam_col, 0.0, core_alpha)
+		_draw_vertical_tapered_beam(p_canvas, cx, core_hw, hit_zone_y, core_bot_y, beam_col, core_alpha * 0.72, 0.0)
 
-		# 3. Soft radial halo glow centered on the hit line
+		# 3. Crisp horizontal receptor bar flare directly lighting the lane segment at hit_zone_y (0 line primitives)
+		if _hit_beam_vertical_texture != null:
+			var bar_outer_hh: float = lerpf(22.0, 30.0, drop_factor)
+			var bar_outer_alpha: float = clampf(e * 0.52 * drop_bright, 0.0, 0.64)
+			_draw_horizontal_receptor_flare(
+				p_canvas,
+				lane_rect.position.x,
+				lane_rect.end.x,
+				hit_zone_y,
+				bar_outer_hh,
+				beam_col,
+				bar_outer_alpha
+			)
+			var bar_core_hh: float = lerpf(8.5, 11.5, drop_factor)
+			var bar_core_col: Color = beam_col.lerp(Color(0.95, 1.0, 1.0, 1.0), 0.55)
+			var bar_core_alpha: float = clampf((e * 0.68 + (perfect_boost * e * 0.18)) * drop_bright, 0.0, 0.86)
+			_draw_horizontal_receptor_flare(
+				p_canvas,
+				lane_rect.position.x,
+				lane_rect.end.x,
+				hit_zone_y,
+				bar_core_hh,
+				bar_core_col,
+				bar_core_alpha
+			)
+
+		# 4. Focused radial halo glow centered on the hit line
 		if _hit_radial_texture != null:
-			var halo_rx: float = lane_w * (0.78 + (perfect_boost * 0.22) + (drop_factor * 0.22))
-			var halo_ry: float = halo_rx * 0.72
-			var halo_alpha: float = clampf(((e * 0.34) + (perfect_boost * 0.18)) * drop_bright, 0.0, 0.58)
+			var halo_rx: float = lane_w * (0.60 + (perfect_boost * 0.14) + (drop_factor * 0.18))
+			var halo_ry: float = halo_rx * 0.62
+			var halo_alpha: float = clampf(((e * 0.30) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.50)
 			var halo_rect: Rect2 = Rect2(cx - halo_rx, hit_zone_y - halo_ry, halo_rx * 2.0, halo_ry * 2.0)
 			var halo_tint: Color = Color(beam_col.r, beam_col.g, beam_col.b, halo_alpha)
 			p_canvas.draw_texture_rect(_hit_radial_texture, halo_rect, false, halo_tint)
@@ -2779,36 +2834,37 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)
 		var lane_w: float = lane_rect.size.x
-		var arm_len_upper: float = lane_w * 2.15 * reach_mult
-		var arm_len_lower: float = lane_w * 1.45 * reach_mult
+		var arm_len_upper: float = lane_w * STAR_UPPER_ARM_LEN_RATIO * reach_mult
+		var arm_len_lower: float = lane_w * STAR_LOWER_ARM_LEN_RATIO * reach_mult
 		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var base_col: Color = Color(0.22, 0.88, 1.0, 1.0)
+		var base_col: Color = Color(0.24, 0.90, 1.0, 1.0)
 		var star_col: Color = base_col.lerp(
-			Color(0.70, 1.0, 0.98, 1.0),
-			clampf((perfect_boost * 0.52) + (drop_factor * 0.25), 0.0, 0.82)
+			Color(0.84, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.55) + (drop_factor * 0.24), 0.0, 0.84)
 		)
+		var spike_core_col: Color = star_col.lerp(Color(0.96, 1.0, 1.0, 1.0), 0.62)
 		var origin: Vector2 = Vector2(lane_rect.position.x + (lane_w * 0.5), hit_zone_y)
-		var outer_hw: float = lane_w * lerpf(0.48, 0.62, drop_factor)
-		var outer_alpha: float = clampf(e * 0.40 * drop_bright, 0.0, 0.50)
-		var core_hw: float = lane_w * lerpf(0.18, 0.25, drop_factor)
-		var core_alpha: float = clampf((e * 0.32 + perfect_boost * 0.22) * drop_bright, 0.0, 0.52)
+		var outer_hw: float = lane_w * lerpf(STAR_OUTER_HW_BASE_RATIO, STAR_OUTER_HW_DROP_RATIO, drop_factor)
+		var outer_alpha: float = clampf(e * 0.46 * drop_bright, 0.0, 0.56)
+		var core_hw: float = lane_w * lerpf(STAR_CORE_HW_BASE_RATIO, STAR_CORE_HW_DROP_RATIO, drop_factor)
+		var core_alpha: float = clampf((e * 0.58 + perfect_boost * 0.24) * drop_bright, 0.0, 0.80)
 
 		for dir_idx: int in range(4):
 			var dir: Vector2 = diag_dirs[dir_idx]
 			var arm_len: float = arm_len_upper if dir.y < 0.0 else arm_len_lower
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, star_col, outer_alpha, 0.0)
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.72, core_hw, star_col, core_alpha, 0.0)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, star_col, outer_alpha, 0.0, 0.14)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.88, core_hw, spike_core_col, core_alpha, 0.0, 0.05)
 
-		# Soft radial star core uniting all 4 diagonal arms
+		# Compact intense starburst core uniting all 4 razor-sharp diagonal arms
 		if _hit_radial_texture != null:
-			var core_r: float = lane_w * (0.64 + (perfect_boost * 0.20) + (drop_factor * 0.26))
-			var core_alpha_rad: float = clampf(((e * 0.40) + (perfect_boost * 0.20)) * drop_bright, 0.0, 0.60)
+			var core_r: float = lane_w * (0.42 + (perfect_boost * 0.14) + (drop_factor * 0.16))
+			var core_alpha_rad: float = clampf(((e * 0.50) + (perfect_boost * 0.22)) * drop_bright, 0.0, 0.72)
 			var core_rect: Rect2 = Rect2(origin.x - core_r, origin.y - core_r, core_r * 2.0, core_r * 2.0)
 			p_canvas.draw_texture_rect(
 				_hit_radial_texture,
 				core_rect,
 				false,
-				Color(star_col.r, star_col.g, star_col.b, core_alpha_rad)
+				Color(spike_core_col.r, spike_core_col.g, spike_core_col.b, core_alpha_rad)
 			)
 
 
@@ -2927,21 +2983,48 @@ func _draw_oriented_tapered_beam(
 	p_half_width: float,
 	p_color: Color,
 	p_alpha_origin: float,
-	p_alpha_tip: float
+	p_alpha_tip: float,
+	p_tip_width_ratio: float = 0.16
 ) -> void:
 	if p_length <= 0.5 or p_half_width <= 0.5:
 		return
 	var perp: Vector2 = Vector2(-p_dir.y, p_dir.x) * p_half_width
+	var tip_perp: Vector2 = perp * clampf(p_tip_width_ratio, 0.02, 1.0)
 	var tip: Vector2 = p_origin + (p_dir * p_length)
 	_quad_pts_buf[0] = p_origin - perp
 	_quad_pts_buf[1] = p_origin + perp
-	_quad_pts_buf[2] = tip + perp
-	_quad_pts_buf[3] = tip - perp
+	_quad_pts_buf[2] = tip + tip_perp
+	_quad_pts_buf[3] = tip - tip_perp
 	_quad_cols_buf[0] = Color(p_color.r, p_color.g, p_color.b, p_alpha_origin)
 	_quad_cols_buf[1] = _quad_cols_buf[0]
 	_quad_cols_buf[2] = Color(p_color.r, p_color.g, p_color.b, p_alpha_tip)
 	_quad_cols_buf[3] = _quad_cols_buf[2]
 	p_canvas.draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _hit_beam_texture)
+
+
+func _draw_horizontal_receptor_flare(
+	p_canvas: CanvasItem,
+	p_x_left: float,
+	p_x_right: float,
+	p_center_y: float,
+	p_half_height: float,
+	p_color: Color,
+	p_alpha: float
+) -> void:
+	if p_x_right <= p_x_left + 1.0 or p_half_height <= 0.5 or p_alpha <= 0.004:
+		return
+	var y_top: float = p_center_y - p_half_height
+	var y_bot: float = p_center_y + p_half_height
+	_quad_pts_buf[0] = Vector2(p_x_left, y_top)
+	_quad_pts_buf[1] = Vector2(p_x_right, y_top)
+	_quad_pts_buf[2] = Vector2(p_x_right, y_bot)
+	_quad_pts_buf[3] = Vector2(p_x_left, y_bot)
+	var col: Color = Color(p_color.r, p_color.g, p_color.b, p_alpha)
+	_quad_cols_buf[0] = col
+	_quad_cols_buf[1] = col
+	_quad_cols_buf[2] = col
+	_quad_cols_buf[3] = col
+	p_canvas.draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _hit_beam_vertical_texture)
 
 
 func _draw_crown_m_pillar_rect(

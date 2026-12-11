@@ -67,15 +67,21 @@ const FIREWORK_NEON_COLORS: Array[Color] = [
 ]
 
 const MAX_ZOOM_FADE_GHOSTS: int = 24
-const ZOOM_FADE_DURATION_SEC: float = 0.22
-const ZOOM_FADE_MAX_SCALE: float = 1.35
+const ZOOM_FADE_DURATION_SEC: float = 0.24
+const ZOOM_FADE_MAX_SCALE: float = 1.90
+const ZOOM_FADE_RISE_PX: float = 18.0
+const ZOOM_FADE_FILL_DURATION_SEC: float = 0.06
 
 const MAX_FRACTURE_SHARDS: int = 84
 const FRACTURE_SHARDS_PERFECT: int = 7
 const FRACTURE_SHARDS_GREAT: int = 6
 const FRACTURE_SHARDS_GOOD: int = 5
-const FRACTURE_DURATION_SEC: float = 0.26
-const FRACTURE_GRAVITY_PX_PER_SEC2: float = 560.0
+const FRACTURE_DURATION_SEC: float = 0.52
+const FRACTURE_GRAVITY_PX_PER_SEC2: float = 3000.0
+const FRACTURE_MIN_INIT_VY_PX_PER_SEC: float = 480.0
+const FRACTURE_MAX_INIT_VY_PX_PER_SEC: float = 820.0
+const FRACTURE_BOTTOM_FADE_START_RATIO: float = 0.78
+const FRACTURE_OFFSCREEN_MARGIN_PX: float = 24.0
 
 const COLOR_PERFECT_A: Color = Color(0.35, 1.0, 0.96, 1.0)
 const COLOR_GREAT_B: Color = Color(0.25, 0.90, 1.0, 1.0)
@@ -1001,6 +1007,27 @@ static func compute_zoom_fade_scale(p_progress: float) -> float:
 	return lerpf(1.0, ZOOM_FADE_MAX_SCALE, eased)
 
 
+static func compute_zoom_fade_fill_alpha(p_age_sec: float) -> float:
+	if p_age_sec >= ZOOM_FADE_FILL_DURATION_SEC:
+		return 0.0
+	return clampf(1.0 - (maxf(0.0, p_age_sec) / ZOOM_FADE_FILL_DURATION_SEC), 0.0, 1.0)
+
+
+static func compute_fracture_edge_fade(
+	p_pos_y: float,
+	p_hit_line_y: float,
+	p_bottom_y: float,
+	p_time_t: float
+) -> float:
+	var fall_span: float = maxf(80.0, p_bottom_y - p_hit_line_y)
+	var y_norm: float = clampf((p_pos_y - p_hit_line_y) / fall_span, 0.0, 1.0)
+	var body_t: float = clampf(y_norm / maxf(0.01, FRACTURE_BOTTOM_FADE_START_RATIO), 0.0, 1.0)
+	var body_alpha: float = lerpf(0.92, 0.82, body_t)
+	var edge_fade: float = 1.0 - smoothstep(FRACTURE_BOTTOM_FADE_START_RATIO, 1.0, y_norm)
+	var time_safety_fade: float = 1.0 - smoothstep(0.86, 1.0, clampf(p_time_t, 0.0, 1.0))
+	return clampf(body_alpha * edge_fade * time_safety_fade, 0.0, 1.0)
+
+
 func get_hold_contact_halo_texture() -> GradientTexture2D:
 	return _hold_contact_halo_texture
 
@@ -1553,6 +1580,7 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 			_zf_age[j] = next_age
 		any_active = true
 
+	var field_bottom: float = size.y if size.y > 1.0 else DEFAULT_PLAY_HEIGHT
 	for k: int in range(_fr_active.size()):
 		if _fr_active[k] == 0:
 			continue
@@ -1564,8 +1592,11 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 			var vel: Vector2 = _fr_vel[k]
 			vel.y += FRACTURE_GRAVITY_PX_PER_SEC2 * p_dt
 			_fr_vel[k] = vel
-			_fr_pos[k] = _fr_pos[k] + (vel * p_dt)
+			var next_pos: Vector2 = _fr_pos[k] + (vel * p_dt)
+			_fr_pos[k] = next_pos
 			_fr_angle[k] = _fr_angle[k] + (_fr_ang_vel[k] * p_dt)
+			if next_pos.y > field_bottom + FRACTURE_OFFSCREEN_MARGIN_PX:
+				_fr_active[k] = 0
 		any_active = true
 
 	return any_active
@@ -1695,16 +1726,20 @@ func _spawn_fracture_shards(p_lane: int, p_grade: int) -> void:
 		local_poly[3] = Vector2(prev_bot_x - cx, bot_y_l - cy)
 
 		var norm_x: float = clampf(cx / maxf(1.0, half_w), -1.0, 1.0)
-		var vx: float = (norm_x * 135.0) + (_pseudo_rand_signed(_fx_seed_counter * 53) * 48.0)
-		var vy: float = lerpf(150.0, 310.0, 0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 61))
+		var vx: float = (norm_x * 185.0) + (_pseudo_rand_signed(_fx_seed_counter * 53) * 68.0)
+		var vy: float = lerpf(
+			FRACTURE_MIN_INIT_VY_PX_PER_SEC,
+			FRACTURE_MAX_INIT_VY_PX_PER_SEC,
+			0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 61)
+		)
 
 		_fr_active[slot] = 1
 		_fr_age[slot] = 0.0
-		_fr_duration[slot] = FRACTURE_DURATION_SEC * (0.90 + (0.18 * (0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 71))))
+		_fr_duration[slot] = FRACTURE_DURATION_SEC * (0.92 + (0.14 * (0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 71))))
 		_fr_pos[slot] = origin + Vector2(cx, cy + 4.0)
 		_fr_vel[slot] = Vector2(vx, vy)
 		_fr_angle[slot] = 0.0
-		_fr_ang_vel[slot] = _pseudo_rand_signed(_fx_seed_counter * 79) * 5.2
+		_fr_ang_vel[slot] = _pseudo_rand_signed(_fx_seed_counter * 79) * 9.5
 		_fr_color[slot] = tint.lerp(Color(0.84, 0.99, 1.0, 1.0), 0.28 if (i % 2) == 0 else 0.0)
 		_fr_lane[slot] = clampi(p_lane, 0, _get_active_lane_count() - 1)
 
@@ -1761,38 +1796,57 @@ func _draw_vanish_effects() -> void:
 		# Bright specular highlight inside the rounded droplet head
 		draw_circle(p_head, head_r * 0.48, core_col)
 
-	# 2. Zoom + Fade expanding ghosts (scale 1.0 -> 1.35, alpha 1.0 -> 0.0)
+	# 2. Zoom + Fade hollow expanding luminous frame (scale 1.0 -> 1.90, quick fill clear in 0.06s, slight upward lift)
 	for j: int in range(_zf_active.size()):
 		if _zf_active[j] == 0:
 			continue
 		var dur: float = maxf(0.01, _zf_duration[j])
-		var t: float = clampf(_zf_age[j] / dur, 0.0, 1.0)
+		var age_sec: float = _zf_age[j]
+		var t: float = clampf(age_sec / dur, 0.0, 1.0)
+		var eased_lift: float = 1.0 - pow(1.0 - t, 2.2)
 		var scale_f: float = compute_zoom_fade_scale(t)
-		var fade: float = (1.0 - t) * (1.0 - (t * 0.30))
+		var fade: float = (1.0 - t) * (1.0 - (t * 0.24))
 		var sz: Vector2 = _zf_base_size[j] * scale_f
-		var center: Vector2 = _zf_center[j]
+		var center: Vector2 = _zf_center[j] - Vector2(0.0, ZOOM_FADE_RISE_PX * eased_lift)
 		var col: Color = _zf_color[j]
+		var frame_rect: Rect2 = Rect2(center - (sz * 0.5), sz)
 
-		var halo_sz: Vector2 = sz + Vector2(16.0, 12.0)
+		# Brief initial solid flash that empties out within the first 0.06s
+		var fill_alpha: float = compute_zoom_fade_fill_alpha(age_sec)
+		if fill_alpha > 0.01:
+			draw_rect(
+				frame_rect,
+				Color(lerpf(col.r, 1.0, 0.30), lerpf(col.g, 1.0, 0.30), lerpf(col.b, 1.0, 0.30), fill_alpha * 0.55),
+				true
+			)
+
+		# Hollow expanding neon outline emerging cleanly around the player's thumb
+		var stroke_w: float = lerpf(5.2, 1.8, t)
+		if _vfx_relief_scale >= 0.75:
+			draw_rect(
+				frame_rect,
+				Color(col.r, col.g, col.b, fade * 0.34),
+				false,
+				stroke_w * 2.6
+			)
 		draw_rect(
-			Rect2(center - (halo_sz * 0.5), halo_sz),
-			Color(col.r, col.g, col.b, fade * 0.26),
-			true
-		)
-		draw_rect(
-			Rect2(center - (sz * 0.5), sz),
-			Color(lerpf(col.r, 1.0, 0.25), lerpf(col.g, 1.0, 0.25), lerpf(col.b, 1.0, 0.25), fade * 0.85),
-			true
+			frame_rect,
+			Color(lerpf(col.r, 1.0, 0.45), lerpf(col.g, 1.0, 0.45), lerpf(col.b, 1.0, 0.45), fade * 0.96),
+			false,
+			stroke_w
 		)
 
-	# 3. Fracture polygonal shards (zero allocations via reused _fr_world_poly_buf)
+	# 3. Fracture polygonal shards falling rapidly with bottom-edge fade (0 allocations via _fr_world_poly_buf)
+	var field_bottom: float = size.y if size.y > 1.0 else DEFAULT_PLAY_HEIGHT
 	for k: int in range(_fr_active.size()):
 		if _fr_active[k] == 0:
 			continue
 		var dur: float = maxf(0.01, _fr_duration[k])
 		var t: float = clampf(_fr_age[k] / dur, 0.0, 1.0)
-		var fade: float = (1.0 - t) * (1.0 - (t * 0.35))
 		var pos: Vector2 = _fr_pos[k]
+		var shard_alpha: float = compute_fracture_edge_fade(pos.y, _hit_line_y, field_bottom, t)
+		if shard_alpha <= 0.004:
+			continue
 		var cos_a: float = cos(_fr_angle[k])
 		var sin_a: float = sin(_fr_angle[k])
 		var local_poly: PackedVector2Array = _fr_local_polys[k]
@@ -1805,7 +1859,7 @@ func _draw_vanish_effects() -> void:
 		var col: Color = _fr_color[k]
 		draw_colored_polygon(
 			_fr_world_poly_buf,
-			Color(col.r, col.g, col.b, fade * 0.90)
+			Color(col.r, col.g, col.b, shard_alpha)
 		)
 
 

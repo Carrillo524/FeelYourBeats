@@ -1,9 +1,12 @@
 class_name TouchEffectRenderer
 extends RefCounted
 
-const WAVE_DURATION_SEC: float = 0.34
-const WAVE_START_RADIUS_PX: float = 14.0
-const WAVE_END_RADIUS_PX: float = 78.0
+const WAVE_DURATION_SEC: float = 0.36
+const WAVE_START_RADIUS_PX: float = 18.0
+const WAVE_END_RADIUS_PX: float = 148.0
+const WAVE_INNER_DELAY_T: float = 0.14
+const WAVE_INNER_START_RADIUS_PX: float = 16.0
+const WAVE_INNER_END_RADIUS_PX: float = 114.0
 
 const DIAMOND_DURATION_SEC: float = 0.38
 const DIAMOND_FRONT_SPIN_RAD: float = 1.85
@@ -11,14 +14,14 @@ const DIAMOND_BACK_SPIN_RAD: float = -1.45
 
 const NOTE_DURATION_SEC: float = 0.50
 const NOTE_VARIANT_COUNT: int = 4
-const NOTE_FLOAT_RISE_PX: float = 58.0
+const NOTE_FLOAT_RISE_PX: float = 108.0
 const OVAL_SEGMENTS: int = 14
 
 const COLOR_LIGHT_CYAN_WHITE: Color = Color(0.84, 0.99, 1.0, 1.0)
 const COLOR_NEON_CYAN_HALO: Color = Color(0.24, 0.90, 1.0, 1.0)
-const WAVE_OUTER_BLUE_NEON: Color = Color(0.18, 0.56, 1.0, 1.0)
-const WAVE_INNER_BLUE_NEON: Color = Color(0.32, 0.74, 1.0, 1.0)
-const WAVE_CORE_BLUE_BRIGHT: Color = Color(0.70, 0.91, 1.0, 1.0)
+const WAVE_OUTER_BLUE_NEON: Color = Color(0.22, 0.62, 1.0, 1.0)
+const WAVE_INNER_BLUE_NEON: Color = Color(0.46, 0.82, 1.0, 1.0)
+const WAVE_CORE_BLUE_BRIGHT: Color = Color(0.86, 0.96, 1.0, 1.0)
 
 var _poly4_buf: PackedVector2Array = PackedVector2Array()
 var _line5_buf: PackedVector2Array = PackedVector2Array()
@@ -85,25 +88,39 @@ static func get_wave_core_color() -> Color:
 	return WAVE_CORE_BLUE_BRIGHT
 
 
-func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color) -> void:
-	var eased_t: float = 1.0 - pow(1.0 - p_t, 2.4)
-	var radius: float = lerpf(WAVE_START_RADIUS_PX, WAVE_END_RADIUS_PX, eased_t)
-	var fade: float = (1.0 - p_t) * (1.0 - (p_t * 0.16))
-	var alpha: float = clampf(fade * maxf(0.92, p_color.a), 0.0, 1.0)
-	var stroke_w: float = lerpf(4.8, 1.6, p_t)
+static func compute_wave_outer_radius(p_t: float) -> float:
+	var t: float = clampf(p_t, 0.0, 1.0)
+	var eased_t: float = 1.0 - pow(1.0 - t, 2.5)
+	return lerpf(WAVE_START_RADIUS_PX, WAVE_END_RADIUS_PX, eased_t)
 
-	# Luminous blue-neon expanding ring with soft multi-layer diffused halo
+
+static func compute_wave_inner_radius(p_t: float) -> float:
+	var t: float = clampf(p_t, 0.0, 1.0)
+	if t <= WAVE_INNER_DELAY_T:
+		return 0.0
+	var local_t: float = clampf((t - WAVE_INNER_DELAY_T) / (1.0 - WAVE_INNER_DELAY_T), 0.0, 1.0)
+	var eased_t: float = 1.0 - pow(1.0 - local_t, 2.2)
+	return lerpf(WAVE_INNER_START_RADIUS_PX, WAVE_INNER_END_RADIUS_PX, eased_t)
+
+
+func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color) -> void:
+	var radius: float = compute_wave_outer_radius(p_t)
+	var fade: float = (1.0 - p_t) * (1.0 - (p_t * 0.14))
+	var alpha: float = clampf(fade * maxf(0.94, p_color.a), 0.0, 1.0)
+	var stroke_w: float = lerpf(4.4, 1.6, p_t)
+
+	# 1. Primary fast expanding outer ring (crisp ice-white / electric-blue edge escaping thumb radius)
 	var outer_halo_col: Color = Color(
 		WAVE_OUTER_BLUE_NEON.r,
 		WAVE_OUTER_BLUE_NEON.g,
 		WAVE_OUTER_BLUE_NEON.b,
-		alpha * 0.30
+		alpha * 0.26
 	)
 	var inner_halo_col: Color = Color(
 		WAVE_INNER_BLUE_NEON.r,
 		WAVE_INNER_BLUE_NEON.g,
 		WAVE_INNER_BLUE_NEON.b,
-		alpha * 0.56
+		alpha * 0.62
 	)
 	var core_col: Color = Color(
 		WAVE_CORE_BLUE_BRIGHT.r,
@@ -111,9 +128,31 @@ func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color
 		WAVE_CORE_BLUE_BRIGHT.b,
 		minf(1.0, alpha * 1.15)
 	)
-	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 32, outer_halo_col, stroke_w * 3.8, true)
-	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 32, inner_halo_col, stroke_w * 2.0, true)
-	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 32, core_col, stroke_w * 1.1, true)
+	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 40, outer_halo_col, stroke_w * 2.9, true)
+	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 40, inner_halo_col, stroke_w * 1.65, true)
+	p_canvas.draw_arc(p_pos, radius, 0.0, TAU, 40, core_col, stroke_w * 0.95, true)
+
+	# 2. Secondary staggered concentric ring trailing behind the primary ring
+	if p_t > WAVE_INNER_DELAY_T:
+		var t2: float = clampf((p_t - WAVE_INNER_DELAY_T) / (1.0 - WAVE_INNER_DELAY_T), 0.0, 1.0)
+		var r2: float = compute_wave_inner_radius(p_t)
+		var alpha2: float = clampf((1.0 - t2) * (1.0 - (t2 * 0.20)) * 0.78, 0.0, 0.85)
+		if r2 > 2.0 and alpha2 > 0.01:
+			var stroke2: float = lerpf(2.8, 1.0, t2)
+			var halo2_col: Color = Color(
+				WAVE_INNER_BLUE_NEON.r,
+				WAVE_INNER_BLUE_NEON.g,
+				WAVE_INNER_BLUE_NEON.b,
+				alpha2 * 0.42
+			)
+			var core2_col: Color = Color(
+				WAVE_CORE_BLUE_BRIGHT.r,
+				WAVE_CORE_BLUE_BRIGHT.g,
+				WAVE_CORE_BLUE_BRIGHT.b,
+				alpha2
+			)
+			p_canvas.draw_arc(p_pos, r2, 0.0, TAU, 36, halo2_col, stroke2 * 2.1, true)
+			p_canvas.draw_arc(p_pos, r2, 0.0, TAU, 36, core2_col, stroke2, true)
 
 
 func _draw_double_diamond(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color) -> void:
