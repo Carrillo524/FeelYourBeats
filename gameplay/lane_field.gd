@@ -57,7 +57,7 @@ const MAX_FIREWORK_RAYS: int = 96
 const FIREWORK_RAYS_PERFECT: int = 11
 const FIREWORK_RAYS_GREAT: int = 9
 const FIREWORK_RAYS_GOOD: int = 8
-const FIREWORK_DROPLET_BASE_RADIUS_PX: float = 6.8
+const FIREWORK_DROPLET_BASE_RADIUS_PX: float = 8.0
 const FIREWORK_NEON_COLORS: Array[Color] = [
 	Color(1.0, 0.95, 0.10, 1.0),
 	Color(0.12, 1.0, 0.42, 1.0),
@@ -68,8 +68,10 @@ const FIREWORK_NEON_COLORS: Array[Color] = [
 
 const MAX_ZOOM_FADE_GHOSTS: int = 24
 const ZOOM_FADE_DURATION_SEC: float = 0.24
-const ZOOM_FADE_MAX_SCALE: float = 1.90
-const ZOOM_FADE_RISE_PX: float = 18.0
+const ZOOM_FADE_MAX_SCALE_X: float = 1.12
+const ZOOM_FADE_MAX_SCALE_Y: float = 2.45
+const ZOOM_FADE_MAX_SCALE: float = ZOOM_FADE_MAX_SCALE_Y
+const ZOOM_FADE_RISE_PX: float = 22.0
 const ZOOM_FADE_FILL_DURATION_SEC: float = 0.06
 
 const MAX_FRACTURE_SHARDS: int = 84
@@ -132,7 +134,10 @@ var _rip_color: PackedColorArray = PackedColorArray()
 var _rip_variant: PackedInt32Array = PackedInt32Array()
 var _rip_lane: PackedInt32Array = PackedInt32Array()
 var _rip_lane_offset_ratio: PackedFloat32Array = PackedFloat32Array()
+var _rip_style: PackedStringArray = PackedStringArray()
 var _rip_cursor: int = 0
+var _last_touch_ripple_slot_per_lane: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
+var _last_touch_ripple_frame_per_lane: PackedInt64Array = PackedInt64Array([-1, -1, -1, -1])
 
 # Preallocated hold absorb ring pool (0 heap allocations per frame)
 var _ring_active: PackedByteArray = PackedByteArray()
@@ -509,8 +514,9 @@ func _draw_touch_ripples() -> void:
 		var duration: float = maxf(0.01, _rip_duration[i])
 		var base_color: Color = _rip_color[i]
 		var variant: int = _rip_variant[i]
+		var style: String = _rip_style[i] if i < _rip_style.size() and not _rip_style[i].is_empty() else _touch_effect_style
 		var t: float = clampf(age / duration, 0.0, 1.0)
-		_touch_renderer.draw_touch_effect(self, pos, t, _touch_effect_style, base_color, variant)
+		_touch_renderer.draw_touch_effect(self, pos, t, style, base_color, variant)
 
 
 func _draw_hit_particles() -> void:
@@ -1004,7 +1010,37 @@ static func get_firework_droplet_base_radius() -> float:
 static func compute_zoom_fade_scale(p_progress: float) -> float:
 	var t: float = clampf(p_progress, 0.0, 1.0)
 	var eased: float = 1.0 - pow(1.0 - t, 2.2)
-	return lerpf(1.0, ZOOM_FADE_MAX_SCALE, eased)
+	return lerpf(1.0, ZOOM_FADE_MAX_SCALE_Y, eased)
+
+
+static func compute_zoom_fade_scale_vec(p_progress: float) -> Vector2:
+	var t: float = clampf(p_progress, 0.0, 1.0)
+	var eased: float = 1.0 - pow(1.0 - t, 2.2)
+	return Vector2(
+		lerpf(1.0, ZOOM_FADE_MAX_SCALE_X, eased),
+		lerpf(1.0, ZOOM_FADE_MAX_SCALE_Y, eased)
+	)
+
+
+func get_active_vanish_counts() -> Dictionary:
+	var fw: int = 0
+	for i: int in range(_fw_active.size()):
+		if _fw_active[i] != 0:
+			fw += 1
+	var zf: int = 0
+	for j: int in range(_zf_active.size()):
+		if _zf_active[j] != 0:
+			zf += 1
+	var fr: int = 0
+	for k: int in range(_fr_active.size()):
+		if _fr_active[k] != 0:
+			fr += 1
+	return {
+		"firework": fw,
+		"zoom_fade": zf,
+		"fracture": fr,
+		"ripple": get_active_ripple_count(),
+	}
 
 
 static func compute_zoom_fade_fill_alpha(p_age_sec: float) -> float:
@@ -1323,6 +1359,8 @@ func _on_hold_state_changed(p_lane: int, p_is_holding: bool) -> void:
 func _on_note_judged(p_lane: int, p_grade: int, _p_error_ms: float, _p_combo: int) -> void:
 	if p_lane < 0 or p_lane >= _get_active_lane_count():
 		return
+	if p_grade != HitJudge.JudgmentGrade.MISS:
+		_cancel_same_frame_touch_ripple_for_lane(p_lane)
 	if p_lane < _lane_pending_hold_completion.size() and _lane_pending_hold_completion[p_lane]:
 		_lane_pending_hold_completion[p_lane] = false
 		if p_grade != HitJudge.JudgmentGrade.MISS:
@@ -1382,7 +1420,26 @@ func _create_hold_contact_halo_texture() -> GradientTexture2D:
 	return tex
 
 
-func _spawn_touch_ripple(p_pos: Vector2, p_color: Color, p_lane: int = -1) -> void:
+func _cancel_same_frame_touch_ripple_for_lane(p_lane: int) -> void:
+	if p_lane < 0 or p_lane >= _last_touch_ripple_slot_per_lane.size():
+		return
+	var slot: int = _last_touch_ripple_slot_per_lane[p_lane]
+	var spawned_frame: int = _last_touch_ripple_frame_per_lane[p_lane]
+	_last_touch_ripple_slot_per_lane[p_lane] = -1
+	_last_touch_ripple_frame_per_lane[p_lane] = -1
+	if slot < 0 or slot >= _rip_active.size():
+		return
+	if spawned_frame == Engine.get_process_frames() and _rip_age[slot] <= 0.0001:
+		_rip_active[slot] = 0
+
+
+func _spawn_touch_ripple(
+	p_pos: Vector2,
+	p_color: Color,
+	p_lane: int = -1,
+	p_style_override: String = "",
+	p_track_for_hit_suppression: bool = true
+) -> void:
 	if _rip_active.size() != MAX_ACTIVE_RIPPLES:
 		return
 	var lane_count: int = _get_active_lane_count()
@@ -1392,19 +1449,35 @@ func _spawn_touch_ripple(p_pos: Vector2, p_color: Color, p_lane: int = -1) -> vo
 		resolved_lane = clampi(int(floor(p_pos.x / safe_lane_w)), 0, lane_count - 1)
 	var lane_cx: float = (float(resolved_lane) + 0.5) * safe_lane_w
 	var offset_ratio_x: float = clampf((p_pos.x - lane_cx) / safe_lane_w, -0.5, 0.5)
+	var style: String = p_style_override if not p_style_override.is_empty() else _touch_effect_style
 
 	_fx_seed_counter += 1
 	var slot: int = _rip_cursor
 	_rip_cursor = (_rip_cursor + 1) % MAX_ACTIVE_RIPPLES
 	_rip_active[slot] = 1
 	_rip_age[slot] = 0.0
-	_rip_duration[slot] = TouchEffectRenderer.get_duration_for_style(_touch_effect_style)
+	_rip_duration[slot] = TouchEffectRenderer.get_duration_for_style(style)
 	_rip_pos[slot] = p_pos
 	_rip_color[slot] = p_color
 	_rip_variant[slot] = posmod((_fx_seed_counter * 7) + int(p_pos.x), TouchEffectRenderer.NOTE_VARIANT_COUNT)
 	_rip_lane[slot] = resolved_lane
 	_rip_lane_offset_ratio[slot] = offset_ratio_x
+	if slot < _rip_style.size():
+		_rip_style[slot] = style
+	if p_track_for_hit_suppression and resolved_lane >= 0 and resolved_lane < _last_touch_ripple_slot_per_lane.size():
+		_last_touch_ripple_slot_per_lane[resolved_lane] = slot
+		_last_touch_ripple_frame_per_lane[resolved_lane] = Engine.get_process_frames()
 	queue_redraw()
+
+
+func _resolve_impact_grade_color(p_grade: int) -> Color:
+	match p_grade:
+		HitJudge.JudgmentGrade.PERFECT:
+			return COLOR_PERFECT_A
+		HitJudge.JudgmentGrade.GREAT:
+			return COLOR_GREAT_B
+		_:
+			return COLOR_GOOD_A
 
 
 func _spawn_judgment_particles(p_lane: int, p_grade: int) -> void:
@@ -1416,6 +1489,15 @@ func _spawn_judgment_particles(p_lane: int, p_grade: int) -> void:
 			_spawn_zoom_fade_ghost(p_lane, p_grade)
 		GameplayEffectsConfig.VANISH_FRACTURE:
 			_spawn_fracture_shards(p_lane, p_grade)
+		GameplayEffectsConfig.VANISH_WAVE, GameplayEffectsConfig.VANISH_DOUBLE_DIAMOND, GameplayEffectsConfig.VANISH_MUSICAL_NOTE:
+			var impact_pos: Vector2 = Vector2((float(p_lane) + 0.5) * _lane_width, _hit_line_y)
+			_spawn_touch_ripple(
+				impact_pos,
+				_resolve_impact_grade_color(p_grade),
+				p_lane,
+				_vanish_effect_style,
+				false
+			)
 		_:
 			_spawn_firework_rays(p_lane, p_grade)
 
@@ -1493,6 +1575,7 @@ func _init_vanish_effect_pools() -> void:
 	_rip_variant.resize(MAX_ACTIVE_RIPPLES)
 	_rip_lane.resize(MAX_ACTIVE_RIPPLES)
 	_rip_lane_offset_ratio.resize(MAX_ACTIVE_RIPPLES)
+	_rip_style.resize(MAX_ACTIVE_RIPPLES)
 	for r_i: int in range(MAX_ACTIVE_RIPPLES):
 		_rip_active[r_i] = 0
 		_rip_age[r_i] = 0.0
@@ -1502,6 +1585,7 @@ func _init_vanish_effect_pools() -> void:
 		_rip_variant[r_i] = 0
 		_rip_lane[r_i] = 0
 		_rip_lane_offset_ratio[r_i] = 0.0
+		_rip_style[r_i] = _touch_effect_style
 
 	_ring_active.resize(MAX_HOLD_ABSORB_RINGS)
 	_ring_age.resize(MAX_HOLD_ABSORB_RINGS)
@@ -1555,6 +1639,9 @@ func _clear_vanish_effect_pools() -> void:
 	_rip_cursor = 0
 	_ring_cursor = 0
 	_part_cursor = 0
+	for l_i: int in range(_last_touch_ripple_slot_per_lane.size()):
+		_last_touch_ripple_slot_per_lane[l_i] = -1
+		_last_touch_ripple_frame_per_lane[l_i] = -1
 
 
 func _step_vanish_effect_pools(p_dt: float) -> bool:
@@ -1604,25 +1691,25 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 
 func _spawn_firework_rays(p_lane: int, p_grade: int) -> void:
 	var ray_count: int = FIREWORK_RAYS_GOOD
-	var max_dist_base: float = 82.0
-	var ray_len_base: float = 22.0
-	var dur_sec: float = 0.26
+	var max_dist_base: float = 118.0
+	var ray_len_base: float = 28.0
+	var dur_sec: float = 0.28
 	match p_grade:
 		HitJudge.JudgmentGrade.PERFECT:
 			ray_count = FIREWORK_RAYS_PERFECT
-			max_dist_base = 122.0
-			ray_len_base = 34.0
-			dur_sec = 0.34
+			max_dist_base = 170.0
+			ray_len_base = 44.0
+			dur_sec = 0.36
 		HitJudge.JudgmentGrade.GREAT:
 			ray_count = FIREWORK_RAYS_GREAT
-			max_dist_base = 100.0
-			ray_len_base = 28.0
-			dur_sec = 0.30
+			max_dist_base = 144.0
+			ray_len_base = 36.0
+			dur_sec = 0.32
 		HitJudge.JudgmentGrade.GOOD:
 			ray_count = FIREWORK_RAYS_GOOD
-			max_dist_base = 82.0
-			ray_len_base = 22.0
-			dur_sec = 0.26
+			max_dist_base = 118.0
+			ray_len_base = 28.0
+			dur_sec = 0.28
 		_:
 			return
 
@@ -1740,7 +1827,7 @@ func _spawn_fracture_shards(p_lane: int, p_grade: int) -> void:
 		_fr_vel[slot] = Vector2(vx, vy)
 		_fr_angle[slot] = 0.0
 		_fr_ang_vel[slot] = _pseudo_rand_signed(_fx_seed_counter * 79) * 9.5
-		_fr_color[slot] = tint.lerp(Color(0.84, 0.99, 1.0, 1.0), 0.28 if (i % 2) == 0 else 0.0)
+		_fr_color[slot] = tint.lerp(Color(0.90, 1.0, 1.0, 1.0), 0.38 if (i % 2) == 0 else 0.10)
 		_fr_lane[slot] = clampi(p_lane, 0, _get_active_lane_count() - 1)
 
 		prev_top_x = next_top_x
@@ -1796,7 +1883,7 @@ func _draw_vanish_effects() -> void:
 		# Bright specular highlight inside the rounded droplet head
 		draw_circle(p_head, head_r * 0.48, core_col)
 
-	# 2. Zoom + Fade hollow expanding luminous frame (scale 1.0 -> 1.90, quick fill clear in 0.06s, slight upward lift)
+	# 2. Zoom + Fade hollow lane-confined luminous frame (X: 1.0->1.12, Y: 1.0->2.45, quick fill clear in 0.06s)
 	for j: int in range(_zf_active.size()):
 		if _zf_active[j] == 0:
 			continue
@@ -1804,9 +1891,14 @@ func _draw_vanish_effects() -> void:
 		var age_sec: float = _zf_age[j]
 		var t: float = clampf(age_sec / dur, 0.0, 1.0)
 		var eased_lift: float = 1.0 - pow(1.0 - t, 2.2)
-		var scale_f: float = compute_zoom_fade_scale(t)
-		var fade: float = (1.0 - t) * (1.0 - (t * 0.24))
-		var sz: Vector2 = _zf_base_size[j] * scale_f
+		var scale_vec: Vector2 = compute_zoom_fade_scale_vec(t)
+		var fade: float = (1.0 - t) * (1.0 - (t * 0.20))
+		var base_sz: Vector2 = _zf_base_size[j]
+		var max_lane_w: float = maxf(12.0, _lane_width - 4.0)
+		var sz: Vector2 = Vector2(
+			minf(base_sz.x * scale_vec.x, max_lane_w),
+			base_sz.y * scale_vec.y
+		)
 		var center: Vector2 = _zf_center[j] - Vector2(0.0, ZOOM_FADE_RISE_PX * eased_lift)
 		var col: Color = _zf_color[j]
 		var frame_rect: Rect2 = Rect2(center - (sz * 0.5), sz)
@@ -1816,22 +1908,22 @@ func _draw_vanish_effects() -> void:
 		if fill_alpha > 0.01:
 			draw_rect(
 				frame_rect,
-				Color(lerpf(col.r, 1.0, 0.30), lerpf(col.g, 1.0, 0.30), lerpf(col.b, 1.0, 0.30), fill_alpha * 0.55),
+				Color(lerpf(col.r, 1.0, 0.35), lerpf(col.g, 1.0, 0.35), lerpf(col.b, 1.0, 0.35), fill_alpha * 0.62),
 				true
 			)
 
-		# Hollow expanding neon outline emerging cleanly around the player's thumb
-		var stroke_w: float = lerpf(5.2, 1.8, t)
+		# Crisp high-contrast hollow expanding neon frame staying cleanly inside its own lane
+		var stroke_w: float = lerpf(6.0, 2.2, t)
 		if _vfx_relief_scale >= 0.75:
 			draw_rect(
 				frame_rect,
-				Color(col.r, col.g, col.b, fade * 0.34),
+				Color(col.r, col.g, col.b, fade * 0.48),
 				false,
-				stroke_w * 2.6
+				stroke_w * 2.5
 			)
 		draw_rect(
 			frame_rect,
-			Color(lerpf(col.r, 1.0, 0.45), lerpf(col.g, 1.0, 0.45), lerpf(col.b, 1.0, 0.45), fade * 0.96),
+			Color(lerpf(col.r, 1.0, 0.52), lerpf(col.g, 1.0, 0.52), lerpf(col.b, 1.0, 0.52), minf(1.0, fade * 1.15)),
 			false,
 			stroke_w
 		)

@@ -15,6 +15,9 @@ const TOUCH_MUSICAL_NOTE: String = "musical_note"
 const VANISH_FIREWORK: String = "firework"
 const VANISH_ZOOM_FADE: String = "zoom_fade"
 const VANISH_FRACTURE: String = "fracture"
+const VANISH_WAVE: String = TOUCH_WAVE
+const VANISH_DOUBLE_DIAMOND: String = TOUCH_DOUBLE_DIAMOND
+const VANISH_MUSICAL_NOTE: String = TOUCH_MUSICAL_NOTE
 
 const SUPPORTED_HIT_EFFECTS: PackedStringArray = [
 	HIT_CLASSIC,
@@ -32,6 +35,9 @@ const SUPPORTED_VANISH_EFFECTS: PackedStringArray = [
 	VANISH_FIREWORK,
 	VANISH_ZOOM_FADE,
 	VANISH_FRACTURE,
+	VANISH_WAVE,
+	VANISH_DOUBLE_DIAMOND,
+	VANISH_MUSICAL_NOTE,
 ]
 
 var hit_effect: String = HIT_CLASSIC
@@ -148,6 +154,12 @@ static func sanitize_vanish_effect(p_raw: String) -> String:
 			return VANISH_ZOOM_FADE
 		VANISH_FRACTURE, "fractura":
 			return VANISH_FRACTURE
+		VANISH_WAVE, "onda":
+			return VANISH_WAVE
+		VANISH_DOUBLE_DIAMOND, "doble rombo", "doble_rombo":
+			return VANISH_DOUBLE_DIAMOND
+		VANISH_MUSICAL_NOTE, "figura musical", "figura_musical":
+			return VANISH_MUSICAL_NOTE
 		_:
 			return VANISH_FIREWORK
 
@@ -178,5 +190,11 @@ static func vanish_effect_to_label(p_style: String) -> String:
 			return "Zoom + Fade"
 		VANISH_FRACTURE:
 			return "Fractura"
+		VANISH_WAVE:
+			return "Onda"
+		VANISH_DOUBLE_DIAMOND:
+			return "Doble Rombo"
+		VANISH_MUSICAL_NOTE:
+			return "Figura Musical"
 		_:
 			return "FireWork"

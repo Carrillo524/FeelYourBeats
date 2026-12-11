@@ -2834,13 +2834,14 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)
 		var lane_w: float = lane_rect.size.x
+		var grade: int = get_lane_flash_grade(lane_idx)
 		var arm_len_upper: float = lane_w * STAR_UPPER_ARM_LEN_RATIO * reach_mult
 		var arm_len_lower: float = lane_w * STAR_LOWER_ARM_LEN_RATIO * reach_mult
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var base_col: Color = Color(0.24, 0.90, 1.0, 1.0)
-		var star_col: Color = base_col.lerp(
-			Color(0.84, 1.0, 0.98, 1.0),
-			clampf((perfect_boost * 0.55) + (drop_factor * 0.24), 0.0, 0.84)
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var grade_col: Color = get_classic_hit_color_for_grade(grade)
+		var star_col: Color = grade_col.lerp(
+			Color(0.86, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.36 * e) + (drop_factor * 0.24), 0.0, 0.72)
 		)
 		var spike_core_col: Color = star_col.lerp(Color(0.96, 1.0, 1.0, 1.0), 0.62)
 		var origin: Vector2 = Vector2(lane_rect.position.x + (lane_w * 0.5), hit_zone_y)
@@ -2880,12 +2881,15 @@ func _draw_crown_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -
 		if e <= 0.004:
 			continue
 
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var base_col: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(
+		var grade: int = get_lane_flash_grade(lane_idx)
+		var grade_intensity: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else (0.88 if grade == HitJudge.JudgmentGrade.GREAT else 0.74)
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var crown_base_tint: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(get_classic_hit_color_for_grade(grade), 0.32)
+		var base_col: Color = crown_base_tint.lerp(
 			CROWN_CORE_BRIGHT,
-			clampf((perfect_boost * 0.40) + (drop_factor * 0.24), 0.0, 0.72)
+			clampf((perfect_boost * 0.36 * e) + (drop_factor * 0.24), 0.0, 0.72)
 		)
-		var upper_col: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(
+		var upper_col: Color = crown_base_tint.lerp(
 			CROWN_TOP_VIOLET_NEON,
 			clampf(0.58 + (drop_factor * 0.30), 0.0, 0.90)
 		)
@@ -2903,7 +2907,7 @@ func _draw_crown_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -
 			continue
 
 		# 1. Full ascending dual-pillar glow above judgment_y (alpha 0.0 at top -> peak at judgment_y)
-		var main_alpha: float = clampf(e * 0.52 * drop_bright, 0.0, CROWN_MAX_ALPHA)
+		var main_alpha: float = clampf(e * 0.52 * grade_intensity * drop_bright, 0.0, CROWN_MAX_ALPHA)
 		if upper_h > 0.5:
 			_draw_crown_m_pillar_rect(
 				p_canvas,

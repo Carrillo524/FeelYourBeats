@@ -5403,9 +5403,49 @@ func _build_browser_screen_ui() -> void:
 
 	settings_vbox.add_child(_create_white_divider("SettingsDivider_5", 0))
 
+	var vanish_fx_header: Label = Label.new()
+	vanish_fx_header.name = "SettingsVanishEffectHeader"
+	vanish_fx_header.text = "EFECTO DE IMPACTO"
+	vanish_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
+	vanish_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
+	settings_vbox.add_child(vanish_fx_header)
+
+	_vanish_effect_buttons.clear()
+	var vanish_rows: Array[PackedStringArray] = [
+		PackedStringArray([
+			GameplayEffectsConfig.VANISH_FIREWORK,
+			GameplayEffectsConfig.VANISH_ZOOM_FADE,
+			GameplayEffectsConfig.VANISH_FRACTURE,
+		]),
+		PackedStringArray([
+			GameplayEffectsConfig.VANISH_WAVE,
+			GameplayEffectsConfig.VANISH_DOUBLE_DIAMOND,
+			GameplayEffectsConfig.VANISH_MUSICAL_NOTE,
+		]),
+	]
+	for vf_row_idx: int in range(vanish_rows.size()):
+		var vanish_fx_row: HBoxContainer = HBoxContainer.new()
+		vanish_fx_row.name = "VanishEffectRow" if vf_row_idx == 0 else "VanishEffectRow%d" % (vf_row_idx + 1)
+		vanish_fx_row.add_theme_constant_override("separation", 10)
+		settings_vbox.add_child(vanish_fx_row)
+
+		var row_ids: PackedStringArray = vanish_rows[vf_row_idx]
+		for vf_col_idx: int in range(row_ids.size()):
+			var vf_id: String = row_ids[vf_col_idx]
+			var vf_btn: Button = _create_compact_settings_button(
+				"VanishEffect_%s" % vf_id,
+				GameplayEffectsConfig.vanish_effect_to_label(vf_id)
+			)
+			vf_btn.add_theme_font_size_override("font_size", 26)
+			vf_btn.pressed.connect(_on_vanish_effect_selected.bind(vf_id))
+			vanish_fx_row.add_child(vf_btn)
+			_vanish_effect_buttons[vf_id] = vf_btn
+
+	settings_vbox.add_child(_create_white_divider("SettingsDivider_6", 0))
+
 	var touch_fx_header: Label = Label.new()
 	touch_fx_header.name = "SettingsTouchEffectHeader"
-	touch_fx_header.text = "EFECTO TÁCTIL"
+	touch_fx_header.text = "EFECTO TÁCTIL (MENÚ)"
 	touch_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
 	touch_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
 	settings_vbox.add_child(touch_fx_header)
@@ -5426,32 +5466,6 @@ func _build_browser_screen_ui() -> void:
 		tf_btn.pressed.connect(_on_touch_effect_selected.bind(tf_id))
 		touch_fx_row.add_child(tf_btn)
 		_touch_effect_buttons[tf_id] = tf_btn
-
-	settings_vbox.add_child(_create_white_divider("SettingsDivider_6", 0))
-
-	var vanish_fx_header: Label = Label.new()
-	vanish_fx_header.name = "SettingsVanishEffectHeader"
-	vanish_fx_header.text = "EFECTO DE DESVANECIMIENTO"
-	vanish_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
-	vanish_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
-	settings_vbox.add_child(vanish_fx_header)
-
-	_vanish_effect_buttons.clear()
-	var vanish_fx_row: HBoxContainer = HBoxContainer.new()
-	vanish_fx_row.name = "VanishEffectRow"
-	vanish_fx_row.add_theme_constant_override("separation", 10)
-	settings_vbox.add_child(vanish_fx_row)
-
-	for vf_idx: int in range(GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS.size()):
-		var vf_id: String = GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS[vf_idx]
-		var vf_btn: Button = _create_compact_settings_button(
-			"VanishEffect_%s" % vf_id,
-			GameplayEffectsConfig.vanish_effect_to_label(vf_id)
-		)
-		vf_btn.add_theme_font_size_override("font_size", 28)
-		vf_btn.pressed.connect(_on_vanish_effect_selected.bind(vf_id))
-		vanish_fx_row.add_child(vf_btn)
-		_vanish_effect_buttons[vf_id] = vf_btn
 
 	_configure_touch_scroll_container(_settings_scroll)
 

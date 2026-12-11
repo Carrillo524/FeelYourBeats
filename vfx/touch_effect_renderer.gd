@@ -8,9 +8,13 @@ const WAVE_INNER_DELAY_T: float = 0.14
 const WAVE_INNER_START_RADIUS_PX: float = 16.0
 const WAVE_INNER_END_RADIUS_PX: float = 114.0
 
-const DIAMOND_DURATION_SEC: float = 0.38
-const DIAMOND_FRONT_SPIN_RAD: float = 1.85
-const DIAMOND_BACK_SPIN_RAD: float = -1.45
+const DIAMOND_DURATION_SEC: float = 0.40
+const DIAMOND_FRONT_SPIN_RAD: float = 1.95
+const DIAMOND_BACK_SPIN_RAD: float = -1.55
+const DIAMOND_BACK_START_RADIUS_PX: float = 22.0
+const DIAMOND_BACK_END_RADIUS_PX: float = 112.0
+const DIAMOND_FRONT_START_RADIUS_PX: float = 14.0
+const DIAMOND_FRONT_END_RADIUS_PX: float = 64.0
 
 const NOTE_DURATION_SEC: float = 0.50
 const NOTE_VARIANT_COUNT: int = 4
@@ -110,6 +114,7 @@ func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color
 	var stroke_w: float = lerpf(4.4, 1.6, p_t)
 
 	# 1. Primary fast expanding outer ring (crisp ice-white / electric-blue edge escaping thumb radius)
+	var ring_tint: Color = WAVE_INNER_BLUE_NEON.lerp(Color(p_color.r, p_color.g, maxf(p_color.b, 0.96), 1.0), 0.35)
 	var outer_halo_col: Color = Color(
 		WAVE_OUTER_BLUE_NEON.r,
 		WAVE_OUTER_BLUE_NEON.g,
@@ -117,9 +122,9 @@ func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color
 		alpha * 0.26
 	)
 	var inner_halo_col: Color = Color(
-		WAVE_INNER_BLUE_NEON.r,
-		WAVE_INNER_BLUE_NEON.g,
-		WAVE_INNER_BLUE_NEON.b,
+		ring_tint.r,
+		ring_tint.g,
+		ring_tint.b,
 		alpha * 0.62
 	)
 	var core_col: Color = Color(
@@ -140,9 +145,9 @@ func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color
 		if r2 > 2.0 and alpha2 > 0.01:
 			var stroke2: float = lerpf(2.8, 1.0, t2)
 			var halo2_col: Color = Color(
-				WAVE_INNER_BLUE_NEON.r,
-				WAVE_INNER_BLUE_NEON.g,
-				WAVE_INNER_BLUE_NEON.b,
+				ring_tint.r,
+				ring_tint.g,
+				ring_tint.b,
 				alpha2 * 0.42
 			)
 			var core2_col: Color = Color(
@@ -156,8 +161,8 @@ func _draw_wave(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color
 
 
 func _draw_double_diamond(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_color: Color) -> void:
-	var eased_t: float = 1.0 - pow(1.0 - p_t, 2.3)
-	var fade: float = (1.0 - p_t) * (1.0 - (p_t * 0.25)) * p_color.a
+	var eased_t: float = 1.0 - pow(1.0 - p_t, 2.35)
+	var fade: float = (1.0 - p_t) * (1.0 - (p_t * 0.22)) * maxf(0.92, p_color.a)
 	if fade <= 0.004:
 		return
 
@@ -165,28 +170,29 @@ func _draw_double_diamond(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_co
 	var front_angle_cw: float = angles.x
 	var back_angle_ccw: float = angles.y
 
-	# 1. Back diamond: outline only, spinning counter-clockwise
-	var back_r: float = lerpf(18.0, 66.0, eased_t)
+	# 1. Back diamond: wide crisp outline escaping thumb radius, spinning counter-clockwise
+	var back_r: float = lerpf(DIAMOND_BACK_START_RADIUS_PX, DIAMOND_BACK_END_RADIUS_PX, eased_t)
 	_fill_rotated_diamond_line(_line5_buf, p_pos, back_r, back_angle_ccw)
-	var back_stroke: float = lerpf(3.4, 1.3, p_t)
-	var back_halo_col: Color = Color(p_color.r, p_color.g, p_color.b, fade * 0.28)
+	var back_stroke: float = lerpf(4.4, 1.6, p_t)
+	var back_halo_col: Color = Color(p_color.r, p_color.g, p_color.b, fade * 0.36)
 	var back_core_col: Color = Color(
-		lerpf(p_color.r, 0.85, 0.35),
-		lerpf(p_color.g, 1.0, 0.35),
+		lerpf(p_color.r, 0.88, 0.45),
+		lerpf(p_color.g, 1.0, 0.45),
 		1.0,
-		fade * 0.92
+		minf(1.0, fade * 1.05)
 	)
 	p_canvas.draw_polyline(_line5_buf, back_halo_col, back_stroke * 3.0, true)
 	p_canvas.draw_polyline(_line5_buf, back_core_col, back_stroke, true)
 
-	# 2. Front diamond: solid bright light-cyan-white, spinning clockwise
-	var front_r: float = lerpf(11.0, 38.0, eased_t)
-	_fill_rotated_diamond_poly(_poly4_buf, p_pos, front_r * 1.24, front_angle_cw)
+	# 2. Front diamond: luminous bright inner diamond spinning clockwise with crisp outer outline
+	var front_r: float = lerpf(DIAMOND_FRONT_START_RADIUS_PX, DIAMOND_FRONT_END_RADIUS_PX, eased_t)
+	var solid_fade: float = fade * (1.0 - (p_t * 0.48))
+	_fill_rotated_diamond_poly(_poly4_buf, p_pos, front_r * 1.18, front_angle_cw)
 	var front_glow_col: Color = Color(
 		COLOR_NEON_CYAN_HALO.r,
 		COLOR_NEON_CYAN_HALO.g,
 		COLOR_NEON_CYAN_HALO.b,
-		fade * 0.24
+		solid_fade * 0.26
 	)
 	p_canvas.draw_colored_polygon(_poly4_buf, front_glow_col)
 
@@ -195,9 +201,12 @@ func _draw_double_diamond(p_canvas: CanvasItem, p_pos: Vector2, p_t: float, p_co
 		COLOR_LIGHT_CYAN_WHITE.r,
 		COLOR_LIGHT_CYAN_WHITE.g,
 		COLOR_LIGHT_CYAN_WHITE.b,
-		fade * 0.88
+		solid_fade * 0.72
 	)
 	p_canvas.draw_colored_polygon(_poly4_buf, front_solid_col)
+
+	_fill_rotated_diamond_line(_line5_buf, p_pos, front_r, front_angle_cw)
+	p_canvas.draw_polyline(_line5_buf, Color(0.92, 1.0, 1.0, fade * 0.95), lerpf(3.2, 1.2, p_t), true)
 
 
 func _fill_rotated_diamond_poly(
@@ -242,23 +251,41 @@ func _draw_musical_note(
 		p_pos.y - (eased_t * NOTE_FLOAT_RISE_PX)
 	)
 
+	var variant: int = posmod(p_variant, NOTE_VARIANT_COUNT)
+	var variant_accent: Color = COLOR_NEON_CYAN_HALO
+	match variant:
+		1:
+			variant_accent = Color(0.24, 1.0, 0.84, 1.0)
+		2:
+			variant_accent = Color(0.32, 0.72, 1.0, 1.0)
+		3:
+			variant_accent = Color(0.64, 0.56, 1.0, 1.0)
+		_:
+			variant_accent = COLOR_NEON_CYAN_HALO
+
 	var halo_col: Color = Color(
-		lerpf(p_color.r, COLOR_NEON_CYAN_HALO.r, 0.5),
-		lerpf(p_color.g, COLOR_NEON_CYAN_HALO.g, 0.5),
-		1.0,
-		alpha * 0.28
+		lerpf(p_color.r, variant_accent.r, 0.58),
+		lerpf(p_color.g, variant_accent.g, 0.58),
+		lerpf(p_color.b, variant_accent.b, 0.58),
+		alpha * 0.34
 	)
 	var core_col: Color = Color(
-		COLOR_LIGHT_CYAN_WHITE.r,
-		COLOR_LIGHT_CYAN_WHITE.g,
-		COLOR_LIGHT_CYAN_WHITE.b,
-		alpha * 0.96
+		lerpf(COLOR_LIGHT_CYAN_WHITE.r, variant_accent.r, 0.16),
+		lerpf(COLOR_LIGHT_CYAN_WHITE.g, variant_accent.g, 0.16),
+		lerpf(COLOR_LIGHT_CYAN_WHITE.b, variant_accent.b, 0.16),
+		alpha * 0.98
 	)
 
-	# Soft ambient halo behind note glyph
-	p_canvas.draw_circle(center + Vector2(0.0, -8.0 * scale_f), 26.0 * scale_f, Color(halo_col.r, halo_col.g, halo_col.b, alpha * 0.14))
+	# Crisp initial spring pop halo at spawn (t < 0.26)
+	if p_t < 0.26:
+		var pop_t: float = clampf(p_t / 0.26, 0.0, 1.0)
+		var pop_r: float = lerpf(16.0, 56.0, 1.0 - pow(1.0 - pop_t, 2.0))
+		var pop_a: float = (1.0 - pop_t) * 0.45 * p_color.a
+		p_canvas.draw_arc(p_pos, pop_r, 0.0, TAU, 24, Color(variant_accent.r, variant_accent.g, variant_accent.b, pop_a), 2.4, true)
 
-	var variant: int = posmod(p_variant, NOTE_VARIANT_COUNT)
+	# Soft ambient halo behind note glyph
+	p_canvas.draw_circle(center + Vector2(0.0, -8.0 * scale_f), 30.0 * scale_f, Color(halo_col.r, halo_col.g, halo_col.b, alpha * 0.18))
+
 	match variant:
 		0:
 			# Corchea (eighth note: solid head + stem + curved flag)

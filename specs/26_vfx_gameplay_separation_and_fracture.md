@@ -1,42 +1,52 @@
-# Spec 26 — Fase 3: Separación Visual de VFX de Gameplay y Mejora Física de `Fractura`
+# Spec 26 — Fase 3 (Opción A): Separación por Contexto, Impactos Unificados (`6` estilos) y Pulido Integral de VFX
 
-## 1. Propósito y Diagnóstico
-En dispositivos móviles verticales (`1080×1920`), la yema del pulgar cubre `~160–220 px` alrededor de la línea de juicio mientras los ojos del jugador apuntan hacia arriba (carriles y combo). Varios efectos anteriores compartían el mismo radio pequeño, color cian difuso y zona de impacto, haciéndose indistinguibles en móvil.
+## 1. Arquitectura de Separación por Contexto (Opción A)
+Para eliminar definitivamente las colisiones visuales entre efectos en el punto de impacto (p. ej. `Onda` pisando `FireWork` o `Zoom + Fade`), el sistema separa los VFX por **contexto de entrada**:
 
-**Solución por territorio visual y silueta distintiva (0 alocaciones por frame, 100 % procedural):**
-1. **Efecto Táctil (`TouchEffectRenderer`) → Escapar del radio del pulgar:**
-   - **`Onda`:** subir el radio final de `78 px` a **`148 px`** (`WAVE_END_RADIUS_PX = 148.0`) y renderizar **doble onda concéntrica desfasada** (anillo exterior rápido y nítido en blanco-hielo / azul eléctrico + segundo anillo más fino detrás tras `t > 0.14`).
-   - **`Figura Musical`:** subir `NOTE_FLOAT_RISE_PX` de `58 px` a **`108 px`** para que flote claramente por encima del pulgar.
-2. **Efecto de Acierto (`ReactiveBackground`) → Vivir hacia arriba con contraste y silueta definida:**
-   - Ajustar `LANE_FLASH_DECAY_PER_SEC` de `5.5` a **`4.6`** (`~0.22 s`) para lectura clara sin ensuciar streams rápidos.
-   - Registrar el grado de juicio por carril (`_lane_flash_grades`) en `_on_note_judged()` para diferenciar visualmente `PERFECT` (turquesa-blanco luminoso), `GREAT` (cian eléctrico) y `GOOD` (azul suave).
-   - **`Clásico`:** añadir una **base horizontal nítida en el receptor** (usando `_hit_beam_vertical_texture`, 0 primitivas de línea) + columna ascendente más contrastada visible en la línea de visión superior.
-   - **`Estrella`:** afilar drásticamente los 4 brazos diagonales en `X` mediante puntas cónicas (`p_tip_half_width_ratio`), núcleo brillante compacto y brazos superiores más largos (`2.85 × lane_w`) para sobresalir claramente por encima del pulgar como *starburst* nítido.
-3. **Efecto de Desvanecimiento / Impacto (`LaneField`) → Transformación inconfundible de la nota:**
-   - **`Zoom + Fade`:** aumentar escala de `1.0 → 1.35` a **`1.0 → 1.90`** en `0.24 s`, con leve elevación (`~18 px`), cambiando a un **marco/contorno luminoso hueco** cuyo relleno interno se vacía en los primeros **`0.06 s`** para emerger alrededor del pulgar sin tapar notas entrantes.
-   - **`Fractura`:** caída rápida con peso real (`vy` inicial `480..820 px/s`, `FRACTURE_GRAVITY_PX_PER_SEC2 = 3000.0 px/s²`, chasquido lateral y rotación ágil, vida `0.52 s`), manteniendo opacidad alta (`~0.92..0.82`) durante la caída y desvaneciéndose **solo en el último ~22 % cerca del borde inferior** (`size.y`), reciclándose al salir por abajo.
+1. **En Menú y en toques sobre carriles vacíos (sin nota acertada):**
+   - Se renderiza el **`EFECTO TÁCTIL (MENÚ)`** (`touch_effect`: `Onda`, `Doble Rombo`, `Figura Musical`) en la posición exacta del toque.
+2. **Al acertar una nota (`PERFECT`, `GREAT`, `GOOD`):**
+   - El toque crudo de ese mismo frame **se suprime antes de dibujarse** en `LaneField` para no superponerse jamás con el impacto de la nota.
+   - Solo conviven **2 capas estrictamente ortogonales**:
+     - **Capa 1 — `EFECTO DE ACIERTO` (Carril, `ReactiveBackground`):** `Clásico`, `Estrella`, `Corona` (vive en el eje del carril, con 0 primitivas de línea).
+     - **Capa 2 — `EFECTO DE IMPACTO` (Nota, `LaneField`):** **`FireWork`**, **`Zoom + Fade`**, **`Fractura`**, **`Onda`**, **`Doble Rombo`**, **`Figura Musical`** (`6` estilos mutuamente excluyentes en el punto de impacto de la nota).
 
 ---
 
-## 2. Archivos Modificados
+## 2. Pulido Integral de TODOS los Efectos (0 alocaciones por frame)
 
-| Archivo | Cambios |
+### 2.1 `EFECTO DE ACIERTO` (`vfx/reactive_background.gd`)
+- `LANE_FLASH_DECAY_PER_SEC = 4.6` y seguimiento de grado por carril (`_lane_flash_grades`).
+- **`Clásico`:** barra horizontal nítida en el receptor (`_hit_beam_vertical_texture`, 0 líneas) + columna ascendente contrastada diferenciada por grado (`PERFECT` turquesa-blanco, `GREAT` cian eléctrico, `GOOD` azul suave).
+- **`Estrella`:** 4 brazos diagonales cónicos afilados (`outer_hw = 0.24`, `core_hw = 0.085`, puntas estrechas), brazos superiores largos (`2.85 × lane_w`), núcleo compacto y matiz por grado.
+- **`Corona`:** pilares verticales neón confinados al carril `[lane_left, lane_right]` con modulación de intensidad/matiz por grado (`PERFECT` 1.0x luminoso, `GREAT` 0.88x, `GOOD` 0.72x).
+
+### 2.2 `EFECTO DE IMPACTO` (`gameplay/lane_field.gd` + `vfx/touch_effect_renderer.gd`)
+1. **`FireWork`:** radio de explosión ampliado para escapar del pulgar (`PERFECT 170 px`, `GREAT 144 px`, `GOOD 118 px`), gotas alargadas más gruesas (`FIREWORK_DROPLET_BASE_RADIUS_PX = 8.0`) y estelas neón más largas (`28..44 px`).
+2. **`Zoom + Fade`:** expansión **asimétrica confinada al carril** para nunca invadir carriles vecinos (`X: 1.0 → 1.12`, `Y: 1.0 → 2.45`), marco luminoso hueco de alto contraste (relleno se vacía en `0.06 s`) con elevación `22 px`.
+3. **`Fractura`:** caída rápida con peso real (`vy = 480..820 px/s`, `g = 3000 px/s²`, rotación `±9.5 rad/s`, vida `0.52 s`), opacidad alta (`0.92 → 0.82`) durante el trayecto, fade rápido solo en el último `22 %` cerca del borde inferior (`size.y`) y reciclaje al salir por abajo.
+4. **`Onda`:** doble anillo concéntrico desfasado (`148 px` exterior + `114 px` interior tras `t > 0.14`) en blanco-hielo / azul eléctrico, con tinte sutil por grado al usarse como impacto.
+5. **`Doble Rombo`:** radio ampliado para escapar del pulgar en móvil (`rombo trasero 22 → 112 px` CCW contorno nítido; `rombo delantero 14 → 64 px` CW sólido con desvanecimiento fluido, `0.40 s`).
+6. **`Figura Musical`:** elevación `108 px`, leve destello radial inicial (`t < 0.25`) y variación sutil de tono neón por figura musical.
+
+---
+
+## 3. Archivos Modificados
+
+| Archivo | Cambio |
 | :--- | :--- |
-| `vfx/touch_effect_renderer.gd` | `WAVE_END_RADIUS_PX = 148.0`, `WAVE_DURATION_SEC = 0.36`, doble anillo concéntrico desfasado en blanco-hielo/azul eléctrico; `NOTE_FLOAT_RISE_PX = 108.0`. |
-| `vfx/reactive_background.gd` | `LANE_FLASH_DECAY_PER_SEC = 4.6`, `_lane_flash_grades` por carril, base horizontal en receptor + contraste por grado en `Clásico`, brazos cónicos afilados y alargados hacia arriba en `Estrella` (0 primitivas de línea). |
-| `gameplay/lane_field.gd` | `ZOOM_FADE_MAX_SCALE = 1.90`, `ZOOM_FADE_DURATION_SEC = 0.24`, marco hueco expansivo con vaciado en `0.06 s` y elevación `18 px`; `Fractura` con `vy = 480..820`, gravedad `3000.0`, duración `0.52 s`, desvanecimiento ligado al borde inferior y culling fuera de pantalla. |
-
-### Exclusiones
-- **NO** se edita ningún `.tscn`.
-- **NO** se modifica `vfx/reactive_backdrop.gdshader`.
-- **NO** se alteran `Corona`, `Doble Rombo` ni `FireWork`.
-- **0 alocaciones por frame** en todos los pools y buffers de dibujo.
+| `vfx/gameplay_effects_config.gd` | Ampliar `SUPPORTED_VANISH_EFFECTS` a 6 estilos (`firework`, `zoom_fade`, `fracture`, `wave`, `double_diamond`, `musical_note`) con sanitización y etiquetas completas, preservando compatibilidad con `user_settings.cfg`. |
+| `vfx/touch_effect_renderer.gd` | Pulir `Onda` (doble anillo `148/114 px`), `Doble Rombo` (`112/64 px`, `0.40 s`) y `Figura Musical` (`108 px` + destello inicial + variación sutil de tono). |
+| `vfx/reactive_background.gd` | Pulir `Clásico`, `Estrella` y `Corona` con contraste por grado y 0 primitivas de línea. |
+| `gameplay/lane_field.gd` | Suprimir el ripple táctil crudo en el mismo frame de un acierto (`PERFECT/GREAT/GOOD`), soportar los 6 estilos de impacto (usando `_rip_style` preasignado para `Onda`/`Doble Rombo`/`Figura Musical`), pulir `FireWork`, `Zoom + Fade` confinado en X y `Fractura` rápida. |
+| `ui/main_menu.gd` | Mostrar `EFECTO DE ACIERTO` (3), `EFECTO DE IMPACTO` (2 filas × 3 = 6 botones) y `EFECTO TÁCTIL (MENÚ)` (3) en Ajustes con `MOUSE_FILTER_PASS` y vista previa táctil en menú. |
 
 ---
 
-## 3. Criterios de Aceptación Verificables
-1. **Táctil (`Onda` y `Figura Musical`):** `WAVE_END_RADIUS_PX >= 135.0` (`148.0`), `NOTE_FLOAT_RISE_PX >= 100.0` (`108.0`), y la segunda onda concéntrica se activa de forma desfasada (`t > 0.14`) con tinte azul eléctrico/blanco-hielo (`b > r`).
-2. **Acierto (`Clásico` y `Estrella`):** `ReactiveBackground` distingue colores por grado (`PERFECT` vs `GREAT` vs `GOOD`), `Estrella` usa brazos cónicos delgados (`outer_hw <= 0.32 * lane_w`) con longitud superior `>= 2.6 * lane_w` y sigue sin usar `draw_line`/`draw_polyline`/`draw_arc`.
-3. **Desvanecimiento (`Zoom + Fade`):** `compute_zoom_fade_scale(1.0) == 1.90`, el relleno se vacía a `0.0` después de `0.06 s` y el marco sube hacia `-Y` (`~18 px`).
-4. **Desvanecimiento (`Fractura`):** velocidad inicial `>= 480 px/s`, gravedad `3000.0 px/s²`, en un viewport `1080×1920` los fragmentos recorren `> 350 px` hacia abajo llegando cerca del borde inferior, mantienen opacidad `>= 0.78` a mitad de caída (`y_norm = 0.50`) y decaen a `< 0.15` en el último 5 % del borde inferior (`y_norm = 0.96`).
-5. **Estrés y compilación:** 40 impactos consecutivos sin errores ni fugas de pool, y todos los scripts cargan limpiamente en Godot 4.7.2 headless.
+## 4. Criterios de Aceptación Verificables
+1. `GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS` contiene los 6 estilos, los persiste y sanitiza correctamente.
+2. En `LaneField`, un toque en carril vacío genera el `touch_effect` configurado, mientras que un toque que acierta una nota **suprime** el ripple táctil crudo y emite **únicamente** el `vanish_effect` elegido (0 colisión `Onda` + `FireWork` o `Onda` + `Zoom + Fade`).
+3. `Zoom + Fade` mantiene `scale_x <= 1.15` (sin invadir carriles vecinos) y `scale_y >= 2.3` (visible arriba/abajo del pulgar).
+4. `FireWork` alcanza `>= 160 px` en `PERFECT` con radio `8.0 px`; `Doble Rombo` alcanza `>= 105 px`; `Onda` alcanza `148 px`; `Figura Musical` sube `108 px`; `Fractura` cae rápido hasta el borde inferior con fade solo en el último 22 %.
+5. `Clásico`, `Estrella` y `Corona` diferencian visualmente `PERFECT`/`GREAT`/`GOOD` sin primitivas de línea.
+6. `MainMenu` expone los `3 + 6 + 3` botones en Ajustes con `MOUSE_FILTER_PASS` y 0 errores en Godot 4.7.2 headless.
