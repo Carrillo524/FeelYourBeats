@@ -58,26 +58,26 @@
   - Las `16` bandas (`0..15`, graves → agudos) se reflejan horizontalmente desde `x = width * 0.5`:
     - Banda `0` (sub-graves) en el centro (`x = 0.5 * w`).
     - Bandas `1..15` hacia la derecha (`0.5 * w .. w`) y reflejadas exactamente hacia la izquierda (`0.5 * w .. 0.0`).
-  - Se aplica un suavizado espacial `[0.18, 0.64, 0.18]` y una atenuación suave en los extremos (`x = 0` y `x = w`) para evitar cortes bruscos contra los bordes de pantalla.
-  - Los `31` puntos de control simétricos se interpolan mediante **Catmull-Rom** (`3` subdivisiones por tramo → `91` puntos finales en buffers preasignados, 0 alocaciones por frame).
+  - Se aplican **2 pasadas de suavizado Gaussiano simétrico de 5 puntos** (`[0.10, 0.22, 0.36, 0.22, 0.10]`) sobre el perfil espejado de `31` puntos y una atenuación suave (`smoothstep`) sobre las últimas `4` bandas exteriores para eliminar picos de sierra y cortes bruscos en los bordes.
+  - Los `31` puntos de control simétricos se interpolan mediante **Catmull-Rom** (`4` subdivisiones por tramo → `121` puntos finales en buffers preasignados, 0 alocaciones por frame).
 - **Adaptación a relación de aspecto (`_aspect_ratio = w / h`):**
   - `aspect_t = clampf((_aspect_ratio - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)`
   - Altura máxima de pico relativa al alto actual del viewport: `lerpf(0.40, 0.46, aspect_t) * h`, anclada en el borde inferior (`y = h`) para enmarcar la parte baja sin invadir la zona superior de lectura de notas.
-  - Grosor de trazo y radios de blur escalados proporcionalmente a `scale_unit = clampf(minf(w, h) / 1080.0, 0.55, 1.35)` para verse igual de equilibrado en `1080×1920` (móvil 9:16) y `1920×1080` (PC 16:9 fullscreen).
+  - Radios de blur escalados proporcionalmente a `scale_unit = clampf(minf(w, h) / 1080.0, 0.55, 1.35)` para verse igual de equilibrado en `1080×1920` (móvil 9:16) y `1920×1080` (PC 16:9 fullscreen).
 
 ### 4.2 Protección de Estética y Legibilidad (Anti-Jitter y Anti-Bleach-Out)
-- **Envolvente temporal asimétrica por banda:** ataque rápido (`18.0/s`) y caída fluida (`5.2/s`, `7.5/s` en silencio) para eliminar temblor/dientes de sierra de la FFT cruda.
+- **Envolvente temporal asimétrica por banda:** ataque fluido (`13.5/s`) y caída suave (`4.4/s`, `7.8/s` en silencio) para eliminar temblor y dientes de sierra de la FFT cruda.
 - **Paleta neón controlada (`POLYGON_MAX_RGB_CHANNEL = 0.92`):**
-  - Centro (graves): cian-turquesa neón (`Color(0.14, 0.90, 0.92, 1.0)`).
+  - Centro (graves): cian-turquesa neón (`Color(0.14, 0.88, 0.92, 1.0)`).
   - Flancos medios: azul eléctrico (`Color(0.24, 0.54, 0.92, 1.0)`).
-  - Extremos (agudos): violeta neón (`Color(0.62, 0.24, 0.92, 1.0)`).
-  - En **Drop**, desplazamiento controlado hacia acentos cian-magenta/violeta con canales capados `<= 0.92` (sin saturar a blanco puro).
-- **Capas de renderizado (en orden):**
+  - Extremos (agudos): violeta neón (`Color(0.60, 0.24, 0.92, 1.0)`).
+  - En **Drop** y beats, la luminosidad y saturación se elevan de forma uniforme en **todo el cuerpo** con canales capados `<= 0.92` (sin saturar a blanco puro).
+- **Capas de renderizado (sin contorno de línea — cuerpo uniforme + blur atmosférico continuo):**
   1. Gradiente vertical oscuro base (`POLYGON_BASE_TOP_COLOR` → `POLYGON_BASE_BOTTOM_COLOR`).
-  2. Velo atmosférico sutil detrás del polígono (se intensifica suavemente en Drop, alpha `<= 0.18`).
-  3. Eco secundario suave (`~0.68x` de amplitud, omitido si `_vfx_relief_scale < 0.75`).
-  4. Relleno translúcido degradado del polígono (cresta `alpha <= 0.26`, base `alpha <= 0.10`).
-  5. Contorno neón con **3 pasadas de blur** (halo ancho difuso + glow medio + línea nítida de cresta) cuyo ancho de blur y brillo se intensifican suavemente con `_polygon_drop_boost`.
+  2. Velo atmosférico difuso detrás del espectro (se intensifica en beats y Drops, alpha `<= 0.18`).
+  3. Halo de blur atmosférico amplio proyectado suavemente hacia arriba desde toda la silueta mediante `GradientTexture2D` (`_polygon_blur_up_texture`), expandiéndose con beats y Drops.
+  4. Halo difuminado de transición continua pegado a la cresta (`0` líneas/trazos de contorno).
+  5. Cuerpo uniforme luminoso (`_polygon_body_texture`, `alpha <= 0.38`) desde la curva hasta el borde inferior, cuya intensidad y color reaccionan por completo a beats y Drops.
   6. `_draw_global_note_hit_flashes(bounds)` para compatibilidad total con los efectos de acierto (`Clásico`, `Estrella`, `Corona`).
 
 ### 4.3 Integración con Compuerta de Silencio (Spec 23)
@@ -89,6 +89,6 @@
 1. **Persistencia y sanitización:** `ReactiveBackgroundConfig` acepta `"polygon"`, `"poligono"`, `"polígono"`, lo guarda y carga correctamente en `user_settings.cfg` y devuelve etiqueta `"Polígono"`.
 2. **Multibanda bajo demanda:** `AudioAnalyzer.is_multi_band_enabled()` es `true` solo cuando el estilo activo es `polygon`, y `false` al cambiar a `classic`, `nebula`, `aurora` o `eclipse`. Las `16` bandas logarítmicas cubren estrictamente `32 Hz .. 12800 Hz` en orden creciente.
 3. **Simetría exacta y responsividad:** Tanto en `1080×1920` (`9:16`) como en `1920×1080` (`16:9`), los puntos de la curva generados en `_polygon_curve_pts` son horizontalmente simétricos respecto a `width * 0.5` (`abs(y[i] - y[N - 1 - i]) < 0.01`), respetan la cota de altura máxima (`y >= h * (1.0 - max_height_ratio)`) y mantienen RGB `<= 0.92`.
-4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.28` y RGB `<= 0.92`.
+4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.38` y RGB `<= 0.92`.
 5. **Silencio limpio:** En silencio sostenido, todas las bandas suavizadas convergen a `0.0`, el drop boost converge a `0.0` y los beats de `DSPClock` no disparan pulsos en `"Polígono"`.
 6. **UI de Ajustes:** `MainMenu` crea el botón `BackgroundStyle_polygon` con etiqueta `"Polígono"` y al seleccionarlo aplica el estilo en vivo y lo persiste.

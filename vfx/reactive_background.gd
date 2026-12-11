@@ -137,20 +137,20 @@ const AURORA_COLOR_VIOLET: Color = Color(0.48, 0.24, 0.90, 1.0)
 
 const POLYGON_HALF_BAND_COUNT: int = AudioAnalyzer.MULTI_BAND_COUNT
 const POLYGON_CTRL_COUNT: int = (POLYGON_HALF_BAND_COUNT * 2) - 1
-const POLYGON_SPLINE_SUBDIVS: int = 3
+const POLYGON_SPLINE_SUBDIVS: int = 4
 const POLYGON_CURVE_POINT_COUNT: int = ((POLYGON_CTRL_COUNT - 1) * POLYGON_SPLINE_SUBDIVS) + 1
-const POLYGON_BAND_ATTACK_RATE: float = 18.0
-const POLYGON_BAND_RELEASE_RATE: float = 5.2
+const POLYGON_BAND_ATTACK_RATE: float = 13.5
+const POLYGON_BAND_RELEASE_RATE: float = 4.4
 const POLYGON_BAND_SILENCE_RELEASE_RATE: float = 7.8
-const POLYGON_BEAT_DECAY_RATE: float = 4.6
-const POLYGON_DROP_DECAY_RATE: float = 2.2
+const POLYGON_BEAT_DECAY_RATE: float = 4.2
+const POLYGON_DROP_DECAY_RATE: float = 2.0
 const POLYGON_MAX_RGB_CHANNEL: float = 0.92
-const POLYGON_MAX_FILL_ALPHA: float = 0.26
+const POLYGON_MAX_FILL_ALPHA: float = 0.38
 const POLYGON_BASE_TOP_COLOR: Color = Color(0.018, 0.022, 0.068, 1.0)
 const POLYGON_BASE_BOTTOM_COLOR: Color = Color(0.044, 0.020, 0.096, 1.0)
-const POLYGON_COLOR_CENTER_CYAN: Color = Color(0.14, 0.90, 0.92, 1.0)
-const POLYGON_COLOR_MID_BLUE: Color = Color(0.24, 0.56, 0.92, 1.0)
-const POLYGON_COLOR_EDGE_VIOLET: Color = Color(0.62, 0.24, 0.92, 1.0)
+const POLYGON_COLOR_CENTER_CYAN: Color = Color(0.14, 0.88, 0.92, 1.0)
+const POLYGON_COLOR_MID_BLUE: Color = Color(0.24, 0.54, 0.92, 1.0)
+const POLYGON_COLOR_EDGE_VIOLET: Color = Color(0.60, 0.24, 0.92, 1.0)
 const POLYGON_COLOR_DROP_MAGENTA: Color = Color(0.90, 0.24, 0.78, 1.0)
 
 @export var dsp_clock: DSPClock = null
@@ -246,11 +246,11 @@ var _polygon_target_bands: PackedFloat32Array = PackedFloat32Array()
 var _polygon_smoothed_bands: PackedFloat32Array = PackedFloat32Array()
 var _polygon_spatial_bands: PackedFloat32Array = PackedFloat32Array()
 var _polygon_ctrl_heights: PackedFloat32Array = PackedFloat32Array()
+var _polygon_ctrl_smooth_buf: PackedFloat32Array = PackedFloat32Array()
 var _polygon_curve_pts: PackedVector2Array = PackedVector2Array()
-var _polygon_echo_pts: PackedVector2Array = PackedVector2Array()
-var _polygon_halo_wide_cols: PackedColorArray = PackedColorArray()
-var _polygon_halo_mid_cols: PackedColorArray = PackedColorArray()
-var _polygon_crest_cols: PackedColorArray = PackedColorArray()
+var _polygon_body_cols: PackedColorArray = PackedColorArray()
+var _polygon_blur_up_texture: GradientTexture2D = null
+var _polygon_body_texture: GradientTexture2D = null
 var _hit_effect_style: String = HIT_EFFECT_CLASSIC
 var _vfx_relief_scale: float = 1.0
 var _hit_line_normalized_y: float = DEFAULT_HIT_LINE_NORMALIZED_Y
@@ -284,6 +284,8 @@ func _init() -> void:
 	_eclipse_core_glow_texture = _create_eclipse_core_glow_texture()
 	_aurora_vertical_texture = _create_aurora_vertical_texture()
 	_aurora_horizontal_texture = _create_aurora_horizontal_texture()
+	_polygon_blur_up_texture = _create_polygon_blur_up_texture()
+	_polygon_body_texture = _create_polygon_body_texture()
 	_hit_beam_texture = _create_hit_beam_texture()
 	_hit_beam_vertical_texture = _create_hit_beam_vertical_texture()
 	_hit_radial_texture = _create_hit_radial_texture()
@@ -389,13 +391,12 @@ func _init_polygon_buffers() -> void:
 		_polygon_smoothed_bands[i] = 0.0
 		_polygon_spatial_bands[i] = 0.0
 	_polygon_ctrl_heights.resize(POLYGON_CTRL_COUNT)
+	_polygon_ctrl_smooth_buf.resize(POLYGON_CTRL_COUNT)
 	for j: int in range(POLYGON_CTRL_COUNT):
 		_polygon_ctrl_heights[j] = 0.0
+		_polygon_ctrl_smooth_buf[j] = 0.0
 	_polygon_curve_pts.resize(POLYGON_CURVE_POINT_COUNT)
-	_polygon_echo_pts.resize(POLYGON_CURVE_POINT_COUNT)
-	_polygon_halo_wide_cols.resize(POLYGON_CURVE_POINT_COUNT)
-	_polygon_halo_mid_cols.resize(POLYGON_CURVE_POINT_COUNT)
-	_polygon_crest_cols.resize(POLYGON_CURVE_POINT_COUNT)
+	_polygon_body_cols.resize(POLYGON_CURVE_POINT_COUNT)
 
 
 func _on_audio_presence_changed(p_is_audible: bool) -> void:
@@ -1228,8 +1229,8 @@ func get_polygon_blur_multiplier() -> float:
 
 func get_polygon_fill_alpha() -> float:
 	var drop_factor: float = _compute_polygon_drop_factor()
-	var drive: float = clampf((_polygon_beat_boost * 0.55) + (_smoothed_bass * 0.45), 0.0, 1.0)
-	return clampf((0.12 + (drive * 0.08) + (drop_factor * 0.06)) * _audio_activity_weight, 0.0, POLYGON_MAX_FILL_ALPHA)
+	var beat_drive: float = clampf((_polygon_beat_boost * 0.65) + (_smoothed_bass * 0.35), 0.0, 1.0)
+	return clampf((0.16 + (beat_drive * 0.10) + (drop_factor * 0.12)) * _audio_activity_weight, 0.0, POLYGON_MAX_FILL_ALPHA)
 
 
 func get_polygon_curve_points_for_bounds(p_bounds: Vector2 = Vector2.ZERO) -> PackedVector2Array:
@@ -2415,20 +2416,15 @@ func _rebuild_polygon_curve_geometry(p_bounds: Vector2) -> float:
 	var max_height_ratio: float = get_polygon_max_height_ratio(p_bounds)
 	var max_height_px: float = h * max_height_ratio
 	var drop_factor: float = _compute_polygon_drop_factor()
-	var beat_lift: float = 1.0 + (_polygon_beat_boost * 0.12) + (drop_factor * 0.10)
+	var beat_lift: float = 1.0 + (_polygon_beat_boost * 0.14) + (drop_factor * 0.12)
 
-	# 1. Spatial smoothing across neighboring half-bands ([0.18, 0.64, 0.18]) + gentle outer edge taper
+	# 1. Gentle outer edge taper over the last 4 bands so flanks flow smoothly into screen edges
 	for i: int in range(POLYGON_HALF_BAND_COUNT):
-		var left_v: float = _polygon_smoothed_bands[maxi(0, i - 1)]
-		var cur_v: float = _polygon_smoothed_bands[i]
-		var right_v: float = _polygon_smoothed_bands[mini(POLYGON_HALF_BAND_COUNT - 1, i + 1)]
-		var smooth_v: float = (left_v * 0.18) + (cur_v * 0.64) + (right_v * 0.18)
 		var edge_taper: float = 1.0
-		if i == POLYGON_HALF_BAND_COUNT - 1:
-			edge_taper = 0.52
-		elif i == POLYGON_HALF_BAND_COUNT - 2:
-			edge_taper = 0.78
-		_polygon_spatial_bands[i] = clampf(smooth_v * beat_lift * edge_taper, 0.0, 1.0)
+		var dist_from_end: int = (POLYGON_HALF_BAND_COUNT - 1) - i
+		if dist_from_end < 4:
+			edge_taper = lerpf(0.32, 1.0, smoothstep(0.0, 4.0, float(dist_from_end)))
+		_polygon_spatial_bands[i] = clampf(_polygon_smoothed_bands[i] * beat_lift * edge_taper, 0.0, 1.0)
 
 	# 2. Mirror symmetrically around center index (15): band 0 at center, bands 1..15 to left & right
 	var center_idx: int = POLYGON_HALF_BAND_COUNT - 1
@@ -2436,7 +2432,19 @@ func _rebuild_polygon_curve_geometry(p_bounds: Vector2) -> float:
 		var band_idx: int = absi(ctrl_idx - center_idx)
 		_polygon_ctrl_heights[ctrl_idx] = _polygon_spatial_bands[band_idx] * max_height_px
 
-	# 3. Subdivide symmetrically with Catmull-Rom spline into preallocated buffers
+	# 3. Two-pass 5-tap symmetric Gaussian smoothing on mirrored profile (eliminates sawtooth peaks)
+	for _pass_idx: int in range(2):
+		for c_i: int in range(POLYGON_CTRL_COUNT):
+			var vm2: float = _polygon_ctrl_heights[maxi(0, c_i - 2)]
+			var vm1: float = _polygon_ctrl_heights[maxi(0, c_i - 1)]
+			var v0: float = _polygon_ctrl_heights[c_i]
+			var vp1: float = _polygon_ctrl_heights[mini(POLYGON_CTRL_COUNT - 1, c_i + 1)]
+			var vp2: float = _polygon_ctrl_heights[mini(POLYGON_CTRL_COUNT - 1, c_i + 2)]
+			_polygon_ctrl_smooth_buf[c_i] = (vm2 * 0.10) + (vm1 * 0.22) + (v0 * 0.36) + (vp1 * 0.22) + (vp2 * 0.10)
+		for copy_i: int in range(POLYGON_CTRL_COUNT):
+			_polygon_ctrl_heights[copy_i] = _polygon_ctrl_smooth_buf[copy_i]
+
+	# 4. Subdivide symmetrically with Catmull-Rom spline into preallocated curve points
 	var seg_count: int = POLYGON_CTRL_COUNT - 1
 	var peak_height_px: float = 0.0
 	var out_idx: int = 0
@@ -2454,7 +2462,6 @@ func _rebuild_polygon_curve_geometry(p_bounds: Vector2) -> float:
 				peak_height_px = interp_h
 			var x_pos: float = global_u * w
 			_polygon_curve_pts[out_idx] = Vector2(x_pos, h - interp_h)
-			_polygon_echo_pts[out_idx] = Vector2(x_pos, h - (interp_h * 0.66))
 			out_idx += 1
 
 	return peak_height_px
@@ -2467,20 +2474,24 @@ func _draw_polygon_backdrop() -> void:
 	_draw_vertical_dark_gradient(w, h, POLYGON_BASE_TOP_COLOR, POLYGON_BASE_BOTTOM_COLOR)
 
 	var peak_height_px: float = _rebuild_polygon_curve_geometry(bounds)
+	if peak_height_px <= 0.75 or _audio_activity_weight <= 0.004:
+		_draw_global_note_hit_flashes(bounds)
+		return
+
 	var min_dim: float = minf(w, h)
 	var scale_unit: float = clampf(min_dim / 1080.0, 0.55, 1.35)
 	var drop_factor: float = _compute_polygon_drop_factor()
 	var glow_intensity: float = get_polygon_glow_intensity()
 	var blur_mult: float = get_polygon_blur_multiplier()
-	var fill_alpha_top: float = get_polygon_fill_alpha()
-	var fill_alpha_bot: float = fill_alpha_top * 0.30
+	var body_alpha: float = get_polygon_fill_alpha()
 
-	# 1. Subtle atmospheric bloom veil behind spectrum (intensifies gently on Drop, capped <= 0.16)
-	if drop_factor > 0.01 and _audio_activity_weight > 0.004:
-		var veil_h: float = h * get_polygon_max_height_ratio(bounds) * 1.18
+	# 1. Full-body ambient atmospheric bloom behind the spectrum (intensifies on beats & Drops)
+	var veil_strength: float = clampf((_polygon_beat_boost * 0.30) + (drop_factor * 0.70), 0.0, 1.0)
+	if veil_strength > 0.02:
+		var veil_h: float = minf(h, (peak_height_px + (160.0 * blur_mult * scale_unit)))
 		var veil_top_y: float = maxf(0.0, h - veil_h)
-		var veil_col: Color = _sample_polygon_neon_color(0.35, drop_factor)
-		var veil_alpha: float = clampf(drop_factor * 0.14 * _audio_activity_weight, 0.0, 0.16)
+		var veil_col: Color = _sample_polygon_neon_color(0.32, drop_factor)
+		var veil_alpha: float = clampf(veil_strength * 0.16 * _audio_activity_weight, 0.0, 0.18)
 		_quad_pts_buf[0] = Vector2(0.0, veil_top_y)
 		_quad_pts_buf[1] = Vector2(w, veil_top_y)
 		_quad_pts_buf[2] = Vector2(w, h)
@@ -2491,78 +2502,105 @@ func _draw_polygon_backdrop() -> void:
 		_quad_cols_buf[3] = _quad_cols_buf[2]
 		draw_polygon(_quad_pts_buf, _quad_cols_buf)
 
-	# 2. Precompute symmetric neon vertex colors along curve
+	# 2. Precompute uniform, beat- and drop-reactive neon body colors (RGB strictly <= 0.92)
 	var point_count: int = _polygon_curve_pts.size()
-	var wide_alpha: float = clampf((0.08 + (glow_intensity * 0.08) + (drop_factor * 0.09)) * _audio_activity_weight, 0.0, 0.24)
-	var mid_alpha: float = clampf((0.16 + (glow_intensity * 0.14) + (drop_factor * 0.12)) * _audio_activity_weight, 0.0, 0.42)
-	var crest_alpha: float = clampf(0.18 + ((0.38 + (glow_intensity * 0.26) + (drop_factor * 0.14)) * _audio_activity_weight), 0.18, 0.84)
-
+	var body_luma_lift: float = clampf((_polygon_beat_boost * 0.10) + (drop_factor * 0.16), 0.0, 0.24)
 	for i: int in range(point_count):
 		var u: float = float(i) / float(maxi(1, point_count - 1))
 		var dist_center: float = absf((u * 2.0) - 1.0)
 		var base_col: Color = _sample_polygon_neon_color(dist_center, drop_factor)
-		var crest_rgb: Color = base_col.lerp(Color(0.84, 0.92, 0.92, 1.0), clampf(0.16 + (drop_factor * 0.18), 0.0, 0.36))
-		crest_rgb = Color(
-			minf(crest_rgb.r, POLYGON_MAX_RGB_CHANNEL),
-			minf(crest_rgb.g, POLYGON_MAX_RGB_CHANNEL),
-			minf(crest_rgb.b, POLYGON_MAX_RGB_CHANNEL),
+		var lit_col: Color = base_col.lerp(Color(0.84, 0.92, 0.92, 1.0), body_luma_lift)
+		_polygon_body_cols[i] = Color(
+			minf(lit_col.r, POLYGON_MAX_RGB_CHANNEL),
+			minf(lit_col.g, POLYGON_MAX_RGB_CHANNEL),
+			minf(lit_col.b, POLYGON_MAX_RGB_CHANNEL),
 			1.0
 		)
-		_polygon_halo_wide_cols[i] = Color(base_col.r, base_col.g, base_col.b, wide_alpha)
-		_polygon_halo_mid_cols[i] = Color(base_col.r, base_col.g, base_col.b, mid_alpha)
-		_polygon_crest_cols[i] = Color(crest_rgb.r, crest_rgb.g, crest_rgb.b, crest_alpha)
 
-	# 3. Translucent vertical-gradient fill strips (zero ear-clipping artifacts, zero allocs)
-	if peak_height_px > 1.0 and fill_alpha_top > 0.003:
-		var draw_echo: bool = _vfx_relief_scale >= 0.75
-		for seg: int in range(point_count - 1):
-			var p0: Vector2 = _polygon_curve_pts[seg]
-			var p1: Vector2 = _polygon_curve_pts[seg + 1]
-			if p0.y >= h - 0.5 and p1.y >= h - 0.5:
-				continue
-			var c0: Color = _polygon_halo_mid_cols[seg]
-			var c1: Color = _polygon_halo_mid_cols[seg + 1]
+	# 3. Seamless full-body luminous silhouette + smooth diffused upward blur (ZERO outline strokes)
+	var blur_reach_px: float = (42.0 * blur_mult) * scale_unit
+	var outer_blur_reach_px: float = blur_reach_px * 2.15
+	var blur_alpha: float = clampf(body_alpha * lerpf(0.72, 0.96, clampf(glow_intensity, 0.0, 1.0)), 0.0, 0.34)
+	var outer_blur_alpha: float = clampf(
+		((_polygon_beat_boost * 0.06) + (drop_factor * 0.14)) * _audio_activity_weight,
+		0.0,
+		0.18
+	)
+	var draw_outer_blur: bool = _vfx_relief_scale >= 0.75 and outer_blur_alpha > 0.004
+
+	for seg: int in range(point_count - 1):
+		var p0: Vector2 = _polygon_curve_pts[seg]
+		var p1: Vector2 = _polygon_curve_pts[seg + 1]
+		if p0.y >= h - 0.5 and p1.y >= h - 0.5:
+			continue
+		var c0: Color = _polygon_body_cols[seg]
+		var c1: Color = _polygon_body_cols[seg + 1]
+
+		# 3a. Wide atmospheric Drop/beat blur radiating upward from the entire silhouette
+		if draw_outer_blur and _polygon_blur_up_texture != null:
+			var o_top0: float = maxf(0.0, p0.y - outer_blur_reach_px)
+			var o_top1: float = maxf(0.0, p1.y - outer_blur_reach_px)
+			_quad_pts_buf[0] = Vector2(p0.x, o_top0)
+			_quad_pts_buf[1] = Vector2(p1.x, o_top1)
+			_quad_pts_buf[2] = p1
+			_quad_pts_buf[3] = p0
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, outer_blur_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, outer_blur_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_blur_up_texture)
+
+		# 3b. Soft feathered transition halo seamlessly continuing the body edge upward (no outline!)
+		if _polygon_blur_up_texture != null and blur_alpha > 0.003:
+			var b_top0: float = maxf(0.0, p0.y - blur_reach_px)
+			var b_top1: float = maxf(0.0, p1.y - blur_reach_px)
+			_quad_pts_buf[0] = Vector2(p0.x, b_top0)
+			_quad_pts_buf[1] = Vector2(p1.x, b_top1)
+			_quad_pts_buf[2] = p1
+			_quad_pts_buf[3] = p0
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, blur_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, blur_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_blur_up_texture)
+
+		# 3c. Uniform glowing neon body from curve down to bottom edge
+		if _polygon_body_texture != null and body_alpha > 0.003:
 			_quad_pts_buf[0] = p0
 			_quad_pts_buf[1] = p1
 			_quad_pts_buf[2] = Vector2(p1.x, h)
 			_quad_pts_buf[3] = Vector2(p0.x, h)
-			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, fill_alpha_top)
-			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, fill_alpha_top)
-			_quad_cols_buf[2] = Color(c1.r, c1.g, c1.b, fill_alpha_bot)
-			_quad_cols_buf[3] = Color(c0.r, c0.g, c0.b, fill_alpha_bot)
-			draw_polygon(_quad_pts_buf, _quad_cols_buf)
-
-			if draw_echo:
-				var e0: Vector2 = _polygon_echo_pts[seg]
-				var e1: Vector2 = _polygon_echo_pts[seg + 1]
-				if e0.y < h - 0.5 or e1.y < h - 0.5:
-					var echo_top_a: float = fill_alpha_top * 0.42
-					var echo_bot_a: float = fill_alpha_bot * 0.35
-					_quad_pts_buf[0] = e0
-					_quad_pts_buf[1] = e1
-					_quad_pts_buf[2] = Vector2(e1.x, h)
-					_quad_pts_buf[3] = Vector2(e0.x, h)
-					_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, echo_top_a)
-					_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, echo_top_a)
-					_quad_cols_buf[2] = Color(c1.r, c1.g, c1.b, echo_bot_a)
-					_quad_cols_buf[3] = Color(c0.r, c0.g, c0.b, echo_bot_a)
-					draw_polygon(_quad_pts_buf, _quad_cols_buf)
-
-	# 4. Multi-pass neon blur outline along curve crest (intensifies glow & blur radius in Drop)
-	var wide_w: float = (20.0 * blur_mult) * scale_unit
-	var mid_w: float = (9.5 * lerpf(1.0, blur_mult, 0.72)) * scale_unit
-	var crest_w: float = lerpf(2.8, 4.2, clampf(drop_factor + (_polygon_beat_boost * 0.35), 0.0, 1.0)) * scale_unit
-
-	if _vfx_relief_scale >= 0.75 and drop_factor > 0.08 and wide_alpha > 0.004:
-		var outer_drop_w: float = wide_w * 1.75
-		draw_polyline_colors(_polygon_curve_pts, _polygon_halo_wide_cols, outer_drop_w, true)
-	if wide_alpha > 0.004:
-		draw_polyline_colors(_polygon_curve_pts, _polygon_halo_wide_cols, wide_w, true)
-	if mid_alpha > 0.004:
-		draw_polyline_colors(_polygon_curve_pts, _polygon_halo_mid_cols, mid_w, true)
-	draw_polyline_colors(_polygon_curve_pts, _polygon_crest_cols, crest_w, true)
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, body_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, body_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_body_texture)
 
 	_draw_global_note_hit_flashes(bounds)
+
+
+func _create_polygon_blur_up_texture() -> GradientTexture2D:
+	return _build_alpha_gradient_texture(
+		PackedFloat32Array([0.0, 0.30, 0.62, 0.86, 1.0]),
+		PackedFloat32Array([0.0, 0.10, 0.36, 0.74, 1.0]),
+		GradientTexture2D.FILL_LINEAR,
+		Vector2(0.5, 0.0),
+		Vector2(0.5, 1.0),
+		8,
+		64
+	)
+
+
+func _create_polygon_body_texture() -> GradientTexture2D:
+	return _build_alpha_gradient_texture(
+		PackedFloat32Array([0.0, 0.25, 0.62, 1.0]),
+		PackedFloat32Array([1.0, 0.88, 0.58, 0.24]),
+		GradientTexture2D.FILL_LINEAR,
+		Vector2(0.5, 0.0),
+		Vector2(0.5, 1.0),
+		8,
+		64
+	)
 
 
 func _create_aurora_vertical_texture() -> GradientTexture2D:
