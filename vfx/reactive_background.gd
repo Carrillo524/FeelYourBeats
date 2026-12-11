@@ -30,12 +30,12 @@ const CROWN_CORE_BRIGHT: Color = Color(0.46, 0.98, 0.98, 1.0)
 const CLASSIC_GRADE_PERFECT_COLOR: Color = Color(0.68, 1.0, 0.96, 1.0)
 const CLASSIC_GRADE_GREAT_COLOR: Color = Color(0.24, 0.90, 1.0, 1.0)
 const CLASSIC_GRADE_GOOD_COLOR: Color = Color(0.26, 0.62, 0.98, 1.0)
-const STAR_UPPER_ARM_LEN_RATIO: float = 2.85
-const STAR_LOWER_ARM_LEN_RATIO: float = 1.60
-const STAR_OUTER_HW_BASE_RATIO: float = 0.24
-const STAR_OUTER_HW_DROP_RATIO: float = 0.30
-const STAR_CORE_HW_BASE_RATIO: float = 0.085
-const STAR_CORE_HW_DROP_RATIO: float = 0.115
+const STAR_UPPER_ARM_LEN_RATIO: float = 2.28
+const STAR_LOWER_ARM_LEN_RATIO: float = 1.28
+const STAR_OUTER_HW_BASE_RATIO: float = 0.38
+const STAR_OUTER_HW_DROP_RATIO: float = 0.48
+const STAR_CORE_HW_BASE_RATIO: float = 0.19
+const STAR_CORE_HW_DROP_RATIO: float = 0.24
 const DEFAULT_HIT_LINE_NORMALIZED_Y: float = 0.75
 const LANE_FLASH_DECAY_PER_SEC: float = 4.6
 const ENERGY_LERP_SPEED: float = 6.0
@@ -2822,7 +2822,7 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 	var hit_zone_y: float = get_synced_judgment_line_local_y()
 	var drop_factor: float = get_hit_effect_drop_factor()
 	var reach_mult: float = get_hit_effect_reach_multiplier()
-	var drop_bright: float = 1.0 + (drop_factor * 0.30)
+	var drop_bright: float = 1.0 + (drop_factor * 0.28)
 
 	# 4 diagonal directions rotated 45 deg forming an X centered on hit_zone_y
 	var diag_dirs: PackedVector2Array = get_star_arm_directions()
@@ -2839,33 +2839,34 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 		var arm_len_lower: float = lane_w * STAR_LOWER_ARM_LEN_RATIO * reach_mult
 		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
 		var grade_col: Color = get_classic_hit_color_for_grade(grade)
-		var star_col: Color = grade_col.lerp(
-			Color(0.86, 1.0, 0.98, 1.0),
-			clampf((perfect_boost * 0.36 * e) + (drop_factor * 0.24), 0.0, 0.72)
+		# Unified luminous flare color matching Clásico's soft destello composition
+		var beam_col: Color = grade_col.lerp(
+			Color(0.88, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.28 * e) + (drop_factor * 0.20), 0.0, 0.52)
 		)
-		var spike_core_col: Color = star_col.lerp(Color(0.96, 1.0, 1.0, 1.0), 0.62)
 		var origin: Vector2 = Vector2(lane_rect.position.x + (lane_w * 0.5), hit_zone_y)
 		var outer_hw: float = lane_w * lerpf(STAR_OUTER_HW_BASE_RATIO, STAR_OUTER_HW_DROP_RATIO, drop_factor)
-		var outer_alpha: float = clampf(e * 0.46 * drop_bright, 0.0, 0.56)
+		var outer_alpha: float = clampf(e * 0.36 * drop_bright, 0.0, 0.46)
 		var core_hw: float = lane_w * lerpf(STAR_CORE_HW_BASE_RATIO, STAR_CORE_HW_DROP_RATIO, drop_factor)
-		var core_alpha: float = clampf((e * 0.58 + perfect_boost * 0.24) * drop_bright, 0.0, 0.80)
+		var core_alpha: float = clampf(((e * 0.32) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.46)
 
 		for dir_idx: int in range(4):
 			var dir: Vector2 = diag_dirs[dir_idx]
 			var arm_len: float = arm_len_upper if dir.y < 0.0 else arm_len_lower
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, star_col, outer_alpha, 0.0, 0.14)
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.88, core_hw, spike_core_col, core_alpha, 0.0, 0.05)
+			# Parallel diffused beams (same bell-curve glow composition as Clásico, zero solid wedge distortion)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, beam_col, outer_alpha, 0.0, 1.0)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.78, core_hw, beam_col, core_alpha, 0.0, 1.0)
 
-		# Compact intense starburst core uniting all 4 razor-sharp diagonal arms
+		# Soft radial halo glow centered on the hit line (same unified tint & diffusion as Clásico)
 		if _hit_radial_texture != null:
-			var core_r: float = lane_w * (0.42 + (perfect_boost * 0.14) + (drop_factor * 0.16))
-			var core_alpha_rad: float = clampf(((e * 0.50) + (perfect_boost * 0.22)) * drop_bright, 0.0, 0.72)
+			var core_r: float = lane_w * (0.48 + (perfect_boost * 0.11) + (drop_factor * 0.14))
+			var core_alpha_rad: float = clampf(((e * 0.28) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.46)
 			var core_rect: Rect2 = Rect2(origin.x - core_r, origin.y - core_r, core_r * 2.0, core_r * 2.0)
 			p_canvas.draw_texture_rect(
 				_hit_radial_texture,
 				core_rect,
 				false,
-				Color(spike_core_col.r, spike_core_col.g, spike_core_col.b, core_alpha_rad)
+				Color(beam_col.r, beam_col.g, beam_col.b, core_alpha_rad)
 			)
 
 
@@ -2988,7 +2989,7 @@ func _draw_oriented_tapered_beam(
 	p_color: Color,
 	p_alpha_origin: float,
 	p_alpha_tip: float,
-	p_tip_width_ratio: float = 0.16
+	p_tip_width_ratio: float = 1.0
 ) -> void:
 	if p_length <= 0.5 or p_half_width <= 0.5:
 		return

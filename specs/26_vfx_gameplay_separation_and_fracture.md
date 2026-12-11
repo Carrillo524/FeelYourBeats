@@ -18,7 +18,7 @@ Para eliminar definitivamente las colisiones visuales entre efectos en el punto 
 ### 2.1 `EFECTO DE ACIERTO` (`vfx/reactive_background.gd`)
 - `LANE_FLASH_DECAY_PER_SEC = 4.6` y seguimiento de grado por carril (`_lane_flash_grades`).
 - **`Clásico`:** barra horizontal nítida en el receptor (`_hit_beam_vertical_texture`, 0 líneas) + columna ascendente contrastada diferenciada por grado (`PERFECT` turquesa-blanco, `GREAT` cian eléctrico, `GOOD` azul suave).
-- **`Estrella`:** 4 brazos diagonales cónicos afilados (`outer_hw = 0.24`, `core_hw = 0.085`, puntas estrechas), brazos superiores largos (`2.85 × lane_w`), núcleo compacto y matiz por grado.
+- **`Estrella`:** 4 brazos diagonales con la misma composición luminosa difuminada de destello que `Clásico` (mismo color unificado `beam_col`, haces paralelos suaves con `_hit_beam_texture`, núcleo radial difuso y desvanecimiento proporcional a `e`) y tamaño reducido un 20 % (`upper = 2.28 × lane_w`, `lower = 1.28 × lane_w`, `outer_hw = 0.38..0.48`, `core_hw = 0.19..0.24`).
 - **`Corona`:** pilares verticales neón confinados al carril `[lane_left, lane_right]` con modulación de intensidad/matiz por grado (`PERFECT` 1.0x luminoso, `GREAT` 0.88x, `GOOD` 0.72x).
 
 ### 2.2 `EFECTO DE IMPACTO` (`gameplay/lane_field.gd` + `vfx/touch_effect_renderer.gd`)
