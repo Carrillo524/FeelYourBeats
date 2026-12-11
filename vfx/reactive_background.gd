@@ -48,6 +48,8 @@ const EDGE_MAX_REACH_LATERAL: float = 0.044
 const EDGE_LATERAL_WAVE_BOOST: float = 1.60
 const EDGE_MAX_OPACITY: float = 0.52
 const EDGE_EPSILON: float = 0.004
+const AUDIO_ACTIVITY_ATTACK_RATE: float = 14.0
+const AUDIO_ACTIVITY_RELEASE_RATE: float = 6.5
 
 # Smooth temporal envelope for Clásico style (dynamic horizon contrast + drop-only halo + reactivity-tamed motion)
 const CLASSIC_PULSE_FLOOR: float = 0.14
@@ -151,20 +153,20 @@ var _bg_config: ReactiveBackgroundConfig = ReactiveBackgroundConfig.new()
 var _backdrop_mode: int = BackdropMode.GAMEPLAY
 var _menu_bgm_active: bool = true
 var _aspect_ratio: float = 1080.0 / 1920.0
-var _beat_pulse: float = CLASSIC_PULSE_FLOOR
-var _beat_pulse_target: float = CLASSIC_PULSE_FLOOR
-var _classic_bass: float = CLASSIC_BASS_FLOOR
-var _classic_bass_target: float = CLASSIC_BASS_FLOOR
+var _beat_pulse: float = 0.0
+var _beat_pulse_target: float = 0.0
+var _classic_bass: float = 0.0
+var _classic_bass_target: float = 0.0
 var _classic_mid: float = 0.0
 var _classic_high: float = 0.0
-var _classic_energy: float = CLASSIC_ENERGY_FLOOR
+var _classic_energy: float = 0.0
 var _edge_glow_target: float = 0.0
 var _edge_drop_target: float = 0.0
 var _edge_width_target: float = EDGE_BASE_WIDTH
 var _drop_sustain_timer_sec: float = 0.0
 var _drop_halo_amount: float = 0.0
-var _current_energy: float = 0.2
-var _target_energy: float = 0.2
+var _current_energy: float = 0.0
+var _target_energy: float = 0.0
 var _current_tier: int = 0
 var _lane_flashes: Vector4 = Vector4.ZERO
 var _target_bass: float = 0.0
@@ -174,6 +176,11 @@ var _smoothed_bass: float = 0.0
 var _smoothed_mid: float = 0.0
 var _smoothed_high: float = 0.0
 var _prev_bass_sample: float = 0.0
+var _audio_audible: bool = false
+var _audio_activity_weight: float = 0.0
+var _silence_hold_timer_sec: float = 0.0
+var _live_bass_sample: float = 0.0
+var _live_total_sample: float = 0.0
 var _zoom_bounce: float = 0.0
 var _ambient_phase: float = 0.0
 var _shake_intensity: float = 0.0
@@ -324,15 +331,93 @@ func connect_dependencies() -> void:
 	if audio_analyzer != null:
 		if not audio_analyzer.spectrum_updated.is_connected(_on_spectrum_updated):
 			audio_analyzer.spectrum_updated.connect(_on_spectrum_updated)
+		if not audio_analyzer.audio_presence_changed.is_connected(_on_audio_presence_changed):
+			audio_analyzer.audio_presence_changed.connect(_on_audio_presence_changed)
+		if audio_analyzer.live_monitoring_enabled:
+			_audio_audible = audio_analyzer.is_audio_present()
+
+
+func _on_audio_presence_changed(p_is_audible: bool) -> void:
+	_audio_audible = p_is_audible
+	if not _audio_audible:
+		_silence_hold_timer_sec = 0.0
+
+
+func is_audio_audible() -> bool:
+	return _is_audio_audible_for_beats()
+
+
+func get_audio_activity_weight() -> float:
+	return _audio_activity_weight
+
+
+func _is_audio_audible_for_beats() -> bool:
+	if _backdrop_mode == BackdropMode.MENU and not _menu_bgm_active:
+		return false
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		return audio_analyzer.is_audio_present()
+	return _audio_audible
+
+
+func _step_silence_gate(p_dt: float) -> void:
+	if _backdrop_mode == BackdropMode.MENU and not _menu_bgm_active:
+		_audio_audible = false
+		_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_audio_audible = audio_analyzer.is_audio_present()
+		_live_bass_sample = audio_analyzer.get_live_bass_energy()
+		_live_total_sample = audio_analyzer.get_live_total_energy()
+	else:
+		if (
+			_live_total_sample >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+			or _live_bass_sample >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+		):
+			_audio_audible = true
+			_silence_hold_timer_sec = 0.0
+		elif _audio_audible:
+			if (
+				_live_total_sample < AudioAnalyzer.SILENCE_CLOSE_TOTAL_THRESHOLD
+				and _live_bass_sample < AudioAnalyzer.SILENCE_CLOSE_BASS_THRESHOLD
+			):
+				_silence_hold_timer_sec += p_dt
+				var is_digital_silence: bool = (
+					_live_total_sample <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+					and _live_bass_sample <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+				)
+				var required_hold: float = (
+					AudioAnalyzer.SILENCE_FAST_CLOSE_HOLD_SEC
+					if is_digital_silence
+					else AudioAnalyzer.SILENCE_CLOSE_HOLD_SEC
+				)
+				if _silence_hold_timer_sec >= required_hold:
+					_audio_audible = false
+			else:
+				_silence_hold_timer_sec = 0.0
+
+	var target_activity: float = 1.0 if _audio_audible else 0.0
+	_audio_activity_weight = _exp_smooth(
+		_audio_activity_weight,
+		target_activity,
+		AUDIO_ACTIVITY_ATTACK_RATE,
+		AUDIO_ACTIVITY_RELEASE_RATE,
+		p_dt
+	)
+	if target_activity <= 0.0 and _audio_activity_weight < 0.002:
+		_audio_activity_weight = 0.0
+	if not _audio_audible:
+		_target_energy = maxf(0.0, _target_energy - (SPECTRUM_DECAY_SPEED * p_dt))
 
 
 func _process(p_delta: float) -> void:
 	var dt: float = maxf(0.0, p_delta)
 	var is_classic: bool = is_classic_style_active()
-	_ambient_phase += dt * AMBIENT_BREATH_SPEED
+	_step_silence_gate(dt)
+	_ambient_phase += dt * AMBIENT_BREATH_SPEED * _audio_activity_weight
 	_shake_phase += dt * (CLASSIC_SHAKE_OSCILLATION_SPEED if is_classic else SHAKE_OSCILLATION_SPEED)
 
 	_current_energy = lerpf(_current_energy, _target_energy, clampf(ENERGY_LERP_SPEED * dt, 0.0, 1.0))
+	if not _audio_audible and _target_energy <= 0.0 and _current_energy < 0.002:
+		_current_energy = 0.0
 
 	var bass_rate: float = SPECTRUM_ATTACK_SPEED if _target_bass > _smoothed_bass else SPECTRUM_DECAY_SPEED
 	var mid_rate: float = SPECTRUM_ATTACK_SPEED if _target_mid > _smoothed_mid else SPECTRUM_DECAY_SPEED
@@ -341,6 +426,13 @@ func _process(p_delta: float) -> void:
 	_smoothed_bass = lerpf(_smoothed_bass, _target_bass, clampf(bass_rate * dt, 0.0, 1.0))
 	_smoothed_mid = lerpf(_smoothed_mid, _target_mid, clampf(mid_rate * dt, 0.0, 1.0))
 	_smoothed_high = lerpf(_smoothed_high, _target_high, clampf(high_rate * dt, 0.0, 1.0))
+	if not _audio_audible:
+		if _smoothed_bass < 0.002:
+			_smoothed_bass = 0.0
+		if _smoothed_mid < 0.002:
+			_smoothed_mid = 0.0
+		if _smoothed_high < 0.002:
+			_smoothed_high = 0.0
 
 	_target_bass = maxf(0.0, _target_bass - (SPECTRUM_DECAY_SPEED * dt))
 	_target_mid = maxf(0.0, _target_mid - (SPECTRUM_DECAY_SPEED * dt))
@@ -352,20 +444,23 @@ func _process(p_delta: float) -> void:
 		var react_mult: float = _bg_config.get_reactivity_multiplier()
 		var react_norm: float = clampf((react_mult - 0.55) / 0.90, 0.0, 1.0)
 		var max_zoom_for_react: float = lerpf(0.028, CLASSIC_MAX_ZOOM_BOUNCE, react_norm)
-		var classic_ambient: float = (sin(_ambient_phase) * 0.5 + 0.5) * lerpf(0.004, 0.010, react_norm)
+		var classic_ambient: float = (sin(_ambient_phase) * 0.5 + 0.5) * lerpf(0.004, 0.010, react_norm) * _audio_activity_weight
 		var zoom_drive: float = ((_classic_bass * 0.036) + (_beat_pulse * 0.020) + (_drop_halo_amount * 0.012)) * lerpf(0.42, 1.05, react_norm)
 		var target_classic_zoom: float = clampf(
 			zoom_drive + classic_ambient,
 			0.0,
 			max_zoom_for_react
 		)
+		var zoom_release_rate: float = CLASSIC_ZOOM_RELEASE_RATE if _audio_audible else maxf(CLASSIC_ZOOM_RELEASE_RATE, 5.5)
 		_zoom_bounce = _exp_smooth(
 			_zoom_bounce,
 			target_classic_zoom,
 			CLASSIC_ZOOM_ATTACK_RATE,
-			CLASSIC_ZOOM_RELEASE_RATE,
+			zoom_release_rate,
 			dt
 		)
+		if not _audio_audible and _zoom_bounce < 0.001:
+			_zoom_bounce = 0.0
 
 		_shake_target *= exp(-CLASSIC_SHAKE_TARGET_DECAY_RATE * dt)
 		if _shake_target < 0.001:
@@ -398,13 +493,15 @@ func _process(p_delta: float) -> void:
 			_shake_offset_px = Vector2.ZERO
 			_shake_offset_uv = Vector2.ZERO
 	else:
-		var ambient_breath: float = (sin(_ambient_phase) * 0.5 + 0.5) * AMBIENT_ZOOM_AMPLITUDE
+		var ambient_breath: float = (sin(_ambient_phase) * 0.5 + 0.5) * AMBIENT_ZOOM_AMPLITUDE * _audio_activity_weight
 		var target_zoom: float = clampf(
 			(_smoothed_bass * 0.16) + (_beat_pulse * 0.07) + ambient_breath,
 			0.0,
 			MAX_ZOOM_BOUNCE
 		)
 		_zoom_bounce = lerpf(_zoom_bounce, target_zoom, clampf(ZOOM_DECAY_SPEED * dt, 0.0, 1.0))
+		if not _audio_audible and _zoom_bounce < 0.001:
+			_zoom_bounce = 0.0
 
 		_shake_intensity = maxf(0.0, _shake_intensity - (SHAKE_DECAY_SPEED * dt))
 		if _shake_intensity > 0.001:
@@ -494,7 +591,7 @@ func get_nebula_cloud_texture() -> GradientTexture2D:
 
 func _compute_nebula_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_nebula_beat_boost * 0.85) + maxf(_nebula_drop_boost * 0.80, tier_drop) + (_smoothed_bass * 0.62) + (_smoothed_mid * 0.18)) * react_mult,
 		0.0,
@@ -515,7 +612,7 @@ func get_nebula_breath_scale() -> float:
 
 func get_nebula_core_boost() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.82 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.82 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		(maxf(_nebula_drop_boost, tier_drop) + (_nebula_beat_boost * 0.45) + (_smoothed_bass * 0.32)) * react_mult,
 		0.0,
@@ -559,7 +656,7 @@ func get_nebula_cloud_color(p_cloud_idx: int = 0) -> Color:
 
 func get_nebula_cloud_alpha(p_cloud_idx: int = 0) -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	var energy_drive: float = clampf(
 		((_smoothed_bass * 0.42) + (_nebula_beat_boost * 0.50) + maxf(_nebula_drop_boost * 0.58, tier_drop)) * react_mult,
 		0.0,
@@ -583,7 +680,7 @@ func get_eclipse_core_glow_texture() -> GradientTexture2D:
 
 func _compute_eclipse_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.85 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.85 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_eclipse_beat_boost * 1.05) + maxf(_eclipse_drop_boost * 0.90, tier_drop) + (_smoothed_bass * 0.65)) * react_mult,
 		0.0,
@@ -593,7 +690,7 @@ func _compute_eclipse_musical_drive() -> float:
 
 func _compute_eclipse_target_scale() -> float:
 	var drive: float = _compute_eclipse_musical_drive()
-	var ambient_swell: float = sin(_eclipse_time * 1.05) * 0.035
+	var ambient_swell: float = sin(_eclipse_time * 1.05) * 0.035 * _audio_activity_weight
 	return clampf(ECLIPSE_SCALE_IDLE + ambient_swell + (drive * 0.42), ECLIPSE_SCALE_MIN, ECLIPSE_SCALE_MAX)
 
 
@@ -872,7 +969,7 @@ func get_aurora_horizontal_texture() -> GradientTexture2D:
 
 func get_aurora_undulation_multiplier() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.65 if _current_tier >= 3 else (0.42 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.65 if _current_tier >= 3 else (0.42 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	var drive: float = clampf(
 		((_aurora_beat_boost * 0.90) + maxf(_aurora_drop_boost * 0.72, tier_drop) + (_smoothed_mid * 0.42) + (_smoothed_bass * 0.28)) * react_mult,
 		0.0,
@@ -883,7 +980,7 @@ func get_aurora_undulation_multiplier() -> float:
 
 func _compute_aurora_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.48 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.48 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_aurora_beat_boost * 0.95) + maxf(_aurora_drop_boost * 0.80, tier_drop) + (_smoothed_bass * 0.52) + (_smoothed_high * 0.18)) * react_mult,
 		0.0,
@@ -936,9 +1033,9 @@ func step_nebula(p_delta: float) -> void:
 	if _nebula_drop_boost < 0.002:
 		_nebula_drop_boost = 0.0
 
-	var drift_speed: float = 0.48 + (_compute_nebula_musical_drive() * 0.22)
+	var drift_speed: float = (0.48 + (_compute_nebula_musical_drive() * 0.22)) * _audio_activity_weight
 	_nebula_time += dt * drift_speed
-	var color_speed: float = 0.42 + (_nebula_beat_boost * 0.65) + (_nebula_drop_boost * 0.95) + (_smoothed_bass * 0.35)
+	var color_speed: float = (0.42 + (_nebula_beat_boost * 0.65) + (_nebula_drop_boost * 0.95) + (_smoothed_bass * 0.35)) * _audio_activity_weight
 	_nebula_color_phase = wrapf(_nebula_color_phase + (dt * color_speed), 0.0, TAU)
 	queue_redraw()
 
@@ -957,10 +1054,12 @@ func step_eclipse(p_delta: float) -> void:
 	var target_scale: float = _compute_eclipse_target_scale()
 	var scale_rate: float = ECLIPSE_SCALE_ATTACK_RATE if target_scale > _eclipse_pulse_scale else ECLIPSE_SCALE_RELEASE_RATE
 	_eclipse_pulse_scale = lerpf(_eclipse_pulse_scale, target_scale, clampf(scale_rate * dt, 0.0, 1.0))
+	if not _audio_audible and absf(_eclipse_pulse_scale - ECLIPSE_SCALE_IDLE) < 0.001:
+		_eclipse_pulse_scale = ECLIPSE_SCALE_IDLE
 
-	_eclipse_time += dt * (0.78 + (_eclipse_drop_boost * 0.45))
+	_eclipse_time += dt * (0.78 + (_eclipse_drop_boost * 0.45)) * _audio_activity_weight
 	_eclipse_color_phase = wrapf(
-		_eclipse_color_phase + (dt * (0.48 + (_eclipse_drop_boost * 0.85) + (_eclipse_beat_boost * 0.50))),
+		_eclipse_color_phase + (dt * (0.48 + (_eclipse_drop_boost * 0.85) + (_eclipse_beat_boost * 0.50)) * _audio_activity_weight),
 		0.0,
 		TAU
 	)
@@ -979,8 +1078,8 @@ func step_aurora(p_delta: float) -> void:
 		_aurora_drop_boost = 0.0
 
 	var undul_mult: float = get_aurora_undulation_multiplier()
-	_aurora_time += dt * (0.65 + (0.35 * undul_mult))
-	_aurora_color_phase = wrapf(_aurora_color_phase + (dt * 0.28 * (1.0 + (_aurora_drop_boost * 0.5))), 0.0, TAU)
+	_aurora_time += dt * (0.65 + (0.35 * undul_mult)) * _audio_activity_weight
+	_aurora_color_phase = wrapf(_aurora_color_phase + (dt * 0.28 * (1.0 + (_aurora_drop_boost * 0.5)) * _audio_activity_weight), 0.0, TAU)
 	queue_redraw()
 
 
@@ -1050,6 +1149,11 @@ func set_backdrop_mode(p_mode: int) -> void:
 func set_menu_bgm_active(p_active: bool) -> void:
 	_menu_bgm_active = p_active
 	if not _menu_bgm_active and _backdrop_mode == BackdropMode.MENU:
+		_audio_audible = false
+		_audio_activity_weight = 0.0
+		_silence_hold_timer_sec = 0.0
+		_live_bass_sample = 0.0
+		_live_total_sample = 0.0
 		_target_bass = 0.0
 		_target_mid = 0.0
 		_target_high = 0.0
@@ -1195,8 +1299,23 @@ func _compute_classic_bass_impulse_target(p_strength: float) -> float:
 
 
 func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
+	if not _is_audio_audible_for_beats():
+		return
+	var live_bass: float = maxf(maxf(_smoothed_bass, _target_bass), _live_bass_sample)
+	var live_total: float = maxf(_live_total_sample, _current_energy)
+	var live_drive: float = maxf(live_bass, live_total * 0.70)
+	if live_drive < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+
 	var tier_norm: float = float(_current_tier) / 3.0
-	var kick_strength: float = clampf(0.42 + (0.38 * maxf(_smoothed_bass, _target_bass)) + (0.20 * tier_norm), 0.25, 1.0)
+	var kick_strength: float = clampf(
+		(live_bass * 0.72) + (live_total * 0.24) + (tier_norm * 0.14 * _audio_activity_weight),
+		0.0,
+		1.0
+	)
+	if kick_strength < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+
 	_beat_pulse_target = maxf(_beat_pulse_target, _compute_classic_beat_target(kick_strength))
 	_classic_bass_target = maxf(_classic_bass_target, _compute_classic_bass_impulse_target(kick_strength))
 	_beat_pulse_count += 1
@@ -1206,7 +1325,7 @@ func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
 		var classic_shake: float = clampf(kick_strength * (0.22 + (0.38 * tier_norm)) * motion_scale, 0.0, 1.0)
 		_shake_target = maxf(_shake_target, classic_shake)
 	else:
-		_zoom_bounce = clampf(_zoom_bounce + 0.05, 0.0, MAX_ZOOM_BOUNCE)
+		_zoom_bounce = clampf(_zoom_bounce + (0.05 * kick_strength), 0.0, MAX_ZOOM_BOUNCE)
 		_shake_intensity = clampf(maxf(_shake_intensity, kick_strength * (0.45 + 0.55 * tier_norm)), 0.0, 1.0)
 
 	_trigger_edge_beat_impulse(kick_strength)
@@ -1219,9 +1338,13 @@ func _on_intensity_changed(p_block: IntensityBlock) -> void:
 	if p_block == null:
 		return
 	var prev_tier: int = _current_tier
-	_target_energy = clampf(p_block.energy, 0.0, 1.0)
 	_current_tier = clampi(p_block.tier, IntensityBlock.MIN_TIER, IntensityBlock.MAX_TIER)
 	_intensity_change_count += 1
+	if not _is_audio_audible_for_beats():
+		_sync_shader_parameters()
+		return
+
+	_target_energy = clampf(p_block.energy, 0.0, 1.0)
 	if _current_tier >= 2 and _current_tier > prev_tier:
 		if is_classic_style_active():
 			if _is_sustained_classic_drop_active():
@@ -1254,12 +1377,31 @@ func _on_spectrum_updated(
 	var clamped_total: float = clampf(p_total_energy, 0.0, 1.0)
 	var bass_jump: float = clamped_bass - _prev_bass_sample
 	_prev_bass_sample = clamped_bass
+	_live_bass_sample = clamped_bass
+	_live_total_sample = clamped_total
+
+	if (
+		clamped_total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or clamped_bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		if _backdrop_mode != BackdropMode.MENU or _menu_bgm_active:
+			_audio_audible = true
+			_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_audio_audible = audio_analyzer.is_audio_present()
 
 	_target_bass = clamped_bass
 	_target_mid = clampf(p_mid_energy, 0.0, 1.0)
 	_target_high = clampf(p_high_energy, 0.0, 1.0)
-	_target_energy = clampf(maxf(_target_energy * 0.75, clamped_total), 0.0, 1.0)
+	if _is_audio_audible_for_beats():
+		_target_energy = clampf(maxf(_target_energy * 0.75, clamped_total), 0.0, 1.0)
+	else:
+		_target_energy = clampf(_target_energy * 0.75, 0.0, 1.0)
 	_spectrum_update_count += 1
+
+	if not _is_audio_audible_for_beats():
+		_sync_shader_parameters()
+		return
 
 	var is_bass_transient: bool = bass_jump >= 0.14 or (clamped_bass >= 0.58 and bass_jump >= 0.06)
 	var is_gameplay_drop: bool = (
@@ -1357,7 +1499,7 @@ func _setup_shader_material() -> void:
 
 
 func _is_gameplay_drop_active() -> bool:
-	if _backdrop_mode != BackdropMode.GAMEPLAY:
+	if _backdrop_mode != BackdropMode.GAMEPLAY or not _audio_audible:
 		return false
 	var peak_bass: float = maxf(_smoothed_bass, _target_bass)
 	var peak_energy: float = maxf(_current_energy, _target_energy)
@@ -1389,10 +1531,11 @@ func _step_classic_envelope(p_delta: float) -> void:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
 	var react_norm: float = clampf((react_mult - 0.55) / 0.90, 0.0, 1.0)
 	var glow_scale: float = _get_classic_glow_scale()
+	var floor_weight: float = _audio_activity_weight if active_floor_enabled else 0.0
 
-	var pulse_floor: float = CLASSIC_PULSE_FLOOR if active_floor_enabled else 0.0
-	var bass_floor: float = CLASSIC_BASS_FLOOR if active_floor_enabled else 0.0
-	var energy_floor: float = CLASSIC_ENERGY_FLOOR if active_floor_enabled else 0.12
+	var pulse_floor: float = CLASSIC_PULSE_FLOOR * floor_weight
+	var bass_floor: float = CLASSIC_BASS_FLOOR * floor_weight
+	var energy_floor: float = CLASSIC_ENERGY_FLOOR * floor_weight
 
 	# Peak-and-Release AR envelope for beat pulse: attacks smoothly to exact peak, then releases exponentially to floor
 	if _beat_pulse_target > pulse_floor:
@@ -1400,18 +1543,24 @@ func _step_classic_envelope(p_delta: float) -> void:
 		if _beat_pulse >= _beat_pulse_target - 0.02:
 			_beat_pulse_target = pulse_floor
 	else:
+		_beat_pulse_target = pulse_floor
 		_beat_pulse = _exp_smooth(_beat_pulse, pulse_floor, CLASSIC_PULSE_ATTACK_RATE, CLASSIC_PULSE_RELEASE_RATE, p_delta)
+	if not _audio_audible and _beat_pulse < 0.002:
+		_beat_pulse = 0.0
 
 	var bass_scale: float = lerpf(0.52, 1.15, react_norm)
 	var bass_cap: float = lerpf(0.49, 1.00, react_norm)
 	var live_bass_target: float = clampf(maxf(bass_floor, _smoothed_bass * bass_scale), bass_floor, bass_cap)
+	var bass_release_rate: float = CLASSIC_BASS_RELEASE_RATE if _audio_audible else maxf(CLASSIC_BASS_RELEASE_RATE, 6.0)
 	if _classic_bass_target > live_bass_target:
-		_classic_bass = _exp_smooth(_classic_bass, _classic_bass_target, CLASSIC_BASS_ATTACK_RATE, CLASSIC_BASS_RELEASE_RATE, p_delta)
+		_classic_bass = _exp_smooth(_classic_bass, _classic_bass_target, CLASSIC_BASS_ATTACK_RATE, bass_release_rate, p_delta)
 		if _classic_bass >= _classic_bass_target - 0.02:
 			_classic_bass_target = bass_floor
 	else:
 		_classic_bass_target = bass_floor
-		_classic_bass = _exp_smooth(_classic_bass, live_bass_target, CLASSIC_BASS_ATTACK_RATE, CLASSIC_BASS_RELEASE_RATE, p_delta)
+		_classic_bass = _exp_smooth(_classic_bass, live_bass_target, CLASSIC_BASS_ATTACK_RATE, bass_release_rate, p_delta)
+	if not _audio_audible and _classic_bass < 0.002:
+		_classic_bass = 0.0
 
 	_classic_mid = _exp_smooth(
 		_classic_mid,
@@ -1427,6 +1576,11 @@ func _step_classic_envelope(p_delta: float) -> void:
 		CLASSIC_SPECTRUM_RELEASE_RATE,
 		p_delta
 	)
+	if not _audio_audible:
+		if _classic_mid < 0.002:
+			_classic_mid = 0.0
+		if _classic_high < 0.002:
+			_classic_high = 0.0
 	var beat_above_floor: float = maxf(0.0, _beat_pulse - pulse_floor)
 	var energy_lift: float = energy_floor + (beat_above_floor * lerpf(0.28, 0.58, react_norm))
 	var target_classic_energy: float = clampf(
@@ -1441,11 +1595,13 @@ func _step_classic_envelope(p_delta: float) -> void:
 		CLASSIC_ENERGY_RELEASE_RATE,
 		p_delta
 	)
+	if not _audio_audible and _classic_energy < 0.002:
+		_classic_energy = 0.0
 
-	# Sustained Gameplay Drop/Clímax detector (prevents song intro or isolated spikes from triggering ring/edge halo)
+	# Sustained Gameplay Drop/Clímax detector (prevents song intro, silence breaks or isolated spikes from triggering ring/edge halo)
 	var raw_drop_condition: bool = false
-	if _backdrop_mode == BackdropMode.GAMEPLAY:
-		if _current_tier >= 3:
+	if _backdrop_mode == BackdropMode.GAMEPLAY and _audio_audible:
+		if _current_tier >= 3 and maxf(_smoothed_bass, _live_total_sample) >= 0.25:
 			raw_drop_condition = true
 		elif (
 			_current_tier >= 2

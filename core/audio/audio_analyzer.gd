@@ -7,6 +7,7 @@ signal spectrum_updated(
 	high_energy: float,
 	total_energy: float
 )
+signal audio_presence_changed(is_audible: bool)
 
 const DEFAULT_HOP_SEC: float = 0.02
 const MIN_HOP_SEC: float = 0.005
@@ -22,6 +23,14 @@ const PHASE_KERNEL_SIGMA_SEC: float = 0.022
 const BPM_PERCEPTUAL_CENTER: float = 126.0
 const BPM_PERCEPTUAL_SIGMA: float = 42.0
 const RAYLEIGH_CHUNK_SEC: float = 20.0
+const SILENCE_OPEN_TOTAL_THRESHOLD: float = 0.045
+const SILENCE_OPEN_BASS_THRESHOLD: float = 0.055
+const SILENCE_CLOSE_TOTAL_THRESHOLD: float = 0.025
+const SILENCE_CLOSE_BASS_THRESHOLD: float = 0.030
+const SILENCE_CLOSE_HOLD_SEC: float = 0.14
+const SILENCE_FAST_ZERO_EPSILON: float = 0.002
+const SILENCE_FAST_CLOSE_HOLD_SEC: float = 0.05
+const BEAT_MIN_LIVE_ENERGY: float = 0.06
 
 @export var analysis_bus_name: StringName = &"Master"
 @export var bass_min_hz: float = 20.0
@@ -31,6 +40,10 @@ const RAYLEIGH_CHUNK_SEC: float = 20.0
 @export var live_monitoring_enabled: bool = false
 
 var _spectrum_instance: AudioEffectSpectrumAnalyzerInstance = null
+var _is_audio_present: bool = false
+var _silence_hold_sec: float = 0.0
+var _live_bass_energy: float = 0.0
+var _live_total_energy: float = 0.0
 
 
 func _ready() -> void:
@@ -42,9 +55,63 @@ func set_live_monitoring(p_enabled: bool) -> void:
 	live_monitoring_enabled = p_enabled
 	if live_monitoring_enabled:
 		_ensure_spectrum_analyzer_instance()
+	else:
+		reset_silence_gate()
 
 
-func _process(_delta: float) -> void:
+func is_audio_present() -> bool:
+	return _is_audio_present
+
+
+func get_live_bass_energy() -> float:
+	return _live_bass_energy
+
+
+func get_live_total_energy() -> float:
+	return _live_total_energy
+
+
+func reset_silence_gate() -> void:
+	var was_present: bool = _is_audio_present
+	_is_audio_present = false
+	_silence_hold_sec = 0.0
+	_live_bass_energy = 0.0
+	_live_total_energy = 0.0
+	if was_present:
+		audio_presence_changed.emit(false)
+
+
+func evaluate_silence_gate(p_bass_energy: float, p_total_energy: float, p_dt: float) -> bool:
+	var clamped_bass: float = clampf(p_bass_energy, 0.0, 1.0)
+	var clamped_total: float = clampf(p_total_energy, 0.0, 1.0)
+	var dt: float = maxf(0.0, p_dt)
+	_live_bass_energy = clamped_bass
+	_live_total_energy = clamped_total
+
+	var was_present: bool = _is_audio_present
+	if clamped_total >= SILENCE_OPEN_TOTAL_THRESHOLD or clamped_bass >= SILENCE_OPEN_BASS_THRESHOLD:
+		_is_audio_present = true
+		_silence_hold_sec = 0.0
+	elif _is_audio_present:
+		if clamped_total < SILENCE_CLOSE_TOTAL_THRESHOLD and clamped_bass < SILENCE_CLOSE_BASS_THRESHOLD:
+			_silence_hold_sec += dt
+			var is_digital_silence: bool = (
+				clamped_total <= SILENCE_FAST_ZERO_EPSILON
+				and clamped_bass <= SILENCE_FAST_ZERO_EPSILON
+			)
+			var required_hold: float = SILENCE_FAST_CLOSE_HOLD_SEC if is_digital_silence else SILENCE_CLOSE_HOLD_SEC
+			if _silence_hold_sec >= required_hold:
+				_is_audio_present = false
+		else:
+			_silence_hold_sec = 0.0
+
+	if _is_audio_present != was_present:
+		audio_presence_changed.emit(_is_audio_present)
+
+	return _is_audio_present
+
+
+func _process(p_delta: float) -> void:
 	if not live_monitoring_enabled:
 		return
 
@@ -78,6 +145,7 @@ func _process(_delta: float) -> void:
 		1.0
 	)
 
+	evaluate_silence_gate(bass_energy, total_energy, p_delta)
 	spectrum_updated.emit(bass_energy, mid_energy, high_energy, total_energy)
 
 

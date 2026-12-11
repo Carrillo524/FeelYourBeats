@@ -41,9 +41,10 @@ void fragment() {
 	float horizon_glow = exp(-abs(uv.y - 0.84) * mix(normal_horizon_sharpness, drop_horizon_sharpness, drop_active));
 	float horizon_outer_bloom = exp(-abs(uv.y - 0.84) * mix(8.5, 3.4, normal_pulse)) * 0.11 * normal_pulse * (1.0 - (drop_active * 0.45));
 
+	float audio_presence = clamp(max(max(normal_pulse, energy_level * 2.5), max(mid_energy, high_energy)), 0.0, 1.0);
 	float normal_boost = clamp(
-		0.13 + (normal_pulse * (0.25 + (0.06 * energy_level))),
-		0.13,
+		(0.05 + (0.08 * audio_presence)) + (normal_pulse * (0.25 + (0.06 * energy_level))),
+		0.05,
 		0.44
 	);
 	float drop_boost = clamp(
@@ -57,7 +58,7 @@ void fragment() {
 	float wave = sin((uv.y * 18.0) - (TIME * wave_speed)) * 0.5 + 0.5;
 	float harmonic = sin((uv.x * 12.0) + (uv.y * 28.0) - (TIME * 2.2)) * 0.5 + 0.5;
 	float grid_shimmer = clamp(
-		(wave * horizon_glow * (0.04 + (0.10 * mid_energy) + (0.08 * beat_pulse) + (0.04 * energy_level)))
+		(wave * horizon_glow * ((0.04 * audio_presence) + (0.10 * mid_energy) + (0.08 * beat_pulse) + (0.04 * energy_level)))
 			+ (harmonic * horizon_glow * high_energy * 0.07),
 		0.0,
 		0.20

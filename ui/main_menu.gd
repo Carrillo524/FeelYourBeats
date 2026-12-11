@@ -458,7 +458,12 @@ func _process(p_delta: float) -> void:
 	_live_menu_bass = maxf(0.0, _live_menu_bass - (3.8 * dt))
 
 	var bgm_active: bool = menu_bgm_player != null and menu_bgm_player.is_bgm_enabled and menu_bgm_player.get_track_count() > 0
-	var combined_energy: float = clampf(maxf(_title_bass_boost, _live_menu_bass), 0.0, 1.0) if bgm_active else 0.0
+	var bgm_audible: bool = bgm_active and (
+		audio_analyzer == null
+		or not audio_analyzer.live_monitoring_enabled
+		or audio_analyzer.is_audio_present()
+	)
+	var combined_energy: float = clampf(maxf(_title_bass_boost, _live_menu_bass), 0.0, 1.0) if bgm_audible else 0.0
 
 	if _title_screen_container != null and _title_screen_container.visible and not _is_playing_startup_intro:
 		var ambient_wave: float = sin(_pulse_phase) * 0.5 + 0.5

@@ -201,6 +201,10 @@ var _divider_shake_amp_px: float = 0.0
 var _divider_shake_phase: float = 0.0
 var _divider_shake_offset_x: float = 0.0
 var _divider_tier: int = 0
+var _divider_audio_audible: bool = false
+var _divider_live_bass: float = 0.0
+var _divider_live_total: float = 0.0
+var _divider_silence_hold_sec: float = 0.0
 
 
 static func resolve_speed_factor(p_speed_level: int) -> float:
@@ -323,6 +327,8 @@ func _process(p_delta: float) -> void:
 
 	if _step_vanish_effect_pools(dt):
 		needs_redraw = true
+
+	_step_divider_silence_gate(dt)
 
 	if _divider_beat_pulse > 0.002 or _divider_bass_energy > 0.002 or _divider_drop_intensity > 0.002 or _divider_shake_amp_px > 0.02:
 		_divider_beat_pulse *= exp(-DIVIDER_GLOW_DECAY_RATE * dt)
@@ -1031,6 +1037,18 @@ func get_divider_shake_amplitude_px() -> float:
 	return _divider_shake_amp_px
 
 
+func get_divider_beat_pulse() -> float:
+	return _divider_beat_pulse
+
+
+func get_divider_drop_intensity() -> float:
+	return _divider_drop_intensity
+
+
+func is_divider_audio_audible() -> bool:
+	return _is_divider_audio_audible()
+
+
 func get_divider_glow_boost() -> float:
 	return clampf(
 		(_divider_beat_pulse * 0.52) + (_divider_bass_energy * 0.28) + (_divider_drop_intensity * 0.55),
@@ -1078,6 +1096,10 @@ func _connect_dependencies() -> void:
 	if audio_analyzer != null:
 		if not audio_analyzer.spectrum_updated.is_connected(_on_spectrum_updated):
 			audio_analyzer.spectrum_updated.connect(_on_spectrum_updated)
+		if not audio_analyzer.audio_presence_changed.is_connected(_on_audio_presence_changed):
+			audio_analyzer.audio_presence_changed.connect(_on_audio_presence_changed)
+		if audio_analyzer.live_monitoring_enabled:
+			_divider_audio_audible = audio_analyzer.is_audio_present()
 
 	if input_adapter != null:
 		if not input_adapter.touch_ripple_triggered.is_connected(_on_touch_ripple_triggered):
@@ -1102,8 +1124,66 @@ func _connect_dependencies() -> void:
 			input_adapter.lane_input_released.connect(hit_judge.on_lane_released)
 
 
+func _on_audio_presence_changed(p_is_audible: bool) -> void:
+	_divider_audio_audible = p_is_audible
+	if not _divider_audio_audible:
+		_divider_silence_hold_sec = 0.0
+
+
+func _is_divider_audio_audible() -> bool:
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		return audio_analyzer.is_audio_present()
+	return _divider_audio_audible
+
+
+func _step_divider_silence_gate(p_dt: float) -> void:
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_divider_audio_audible = audio_analyzer.is_audio_present()
+		_divider_live_bass = audio_analyzer.get_live_bass_energy()
+		_divider_live_total = audio_analyzer.get_live_total_energy()
+		return
+
+	if (
+		_divider_live_total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or _divider_live_bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		_divider_audio_audible = true
+		_divider_silence_hold_sec = 0.0
+	elif _divider_audio_audible:
+		if (
+			_divider_live_total < AudioAnalyzer.SILENCE_CLOSE_TOTAL_THRESHOLD
+			and _divider_live_bass < AudioAnalyzer.SILENCE_CLOSE_BASS_THRESHOLD
+		):
+			_divider_silence_hold_sec += p_dt
+			var is_digital_silence: bool = (
+				_divider_live_total <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+				and _divider_live_bass <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+			)
+			var required_hold: float = (
+				AudioAnalyzer.SILENCE_FAST_CLOSE_HOLD_SEC
+				if is_digital_silence
+				else AudioAnalyzer.SILENCE_CLOSE_HOLD_SEC
+			)
+			if _divider_silence_hold_sec >= required_hold:
+				_divider_audio_audible = false
+		else:
+			_divider_silence_hold_sec = 0.0
+
+
 func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
-	var strength: float = clampf(0.45 + (_divider_bass_energy * 0.35) + (0.25 if _divider_tier >= 2 else 0.0), 0.40, 1.0)
+	if not _is_divider_audio_audible():
+		return
+	var live_bass: float = maxf(_divider_bass_energy, _divider_live_bass)
+	var live_drive: float = maxf(live_bass, _divider_live_total * 0.70)
+	if live_drive < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+	var strength: float = clampf(
+		(live_bass * 0.75) + (_divider_live_total * 0.25) + (0.15 if _divider_tier >= 2 else 0.0),
+		0.0,
+		1.0
+	)
+	if strength < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
 	_trigger_divider_beat_shake(strength)
 
 
@@ -1111,7 +1191,9 @@ func _on_intensity_changed(p_block: IntensityBlock) -> void:
 	if p_block == null:
 		return
 	_divider_tier = clampi(p_block.tier, IntensityBlock.MIN_TIER, IntensityBlock.MAX_TIER)
-	if _divider_tier >= 2:
+	if not _is_divider_audio_audible():
+		return
+	if _divider_tier >= 2 and maxf(_divider_bass_energy, _divider_live_total) >= 0.20:
 		_divider_drop_intensity = maxf(_divider_drop_intensity, clampf(p_block.energy, 0.65, 1.0))
 		_trigger_divider_beat_shake(0.95)
 
@@ -1126,6 +1208,21 @@ func _on_spectrum_updated(
 	var total: float = clampf(p_total_energy, 0.0, 1.0)
 	var bass_jump: float = bass - _divider_prev_bass
 	_divider_prev_bass = bass
+	_divider_live_bass = bass
+	_divider_live_total = total
+
+	if (
+		total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		_divider_audio_audible = true
+		_divider_silence_hold_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_divider_audio_audible = audio_analyzer.is_audio_present()
+
+	if not _is_divider_audio_audible():
+		return
+
 	_divider_bass_energy = maxf(_divider_bass_energy, bass)
 
 	var is_drop: bool = (bass >= 0.72 and total >= 0.72) or (_divider_tier >= 2 and bass >= 0.55)
