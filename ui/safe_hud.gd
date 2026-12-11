@@ -441,7 +441,7 @@ func open_pause_menu() -> void:
 		return
 	_cancel_resume_countdown()
 	if input_adapter != null:
-		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(false)
 	if dsp_clock != null:
 		dsp_clock.pause()
 	_pause_overlay.visible = true
@@ -451,6 +451,8 @@ func open_pause_menu() -> void:
 func close_pause_menu_and_resume() -> void:
 	_ensure_ui_nodes()
 	_cancel_resume_countdown()
+	if input_adapter != null:
+		input_adapter.set_input_enabled(false)
 	_pause_overlay.visible = false
 	_results_overlay.visible = false
 	_pause_button.disabled = true
@@ -491,7 +493,7 @@ func show_results_overlay(
 	_ensure_ui_nodes()
 	_cancel_resume_countdown()
 	if input_adapter != null:
-		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(false)
 	if dsp_clock != null:
 		dsp_clock.pause()
 
@@ -544,7 +546,7 @@ func _prepare_navigation_action() -> void:
 	_pause_overlay.visible = false
 	_results_overlay.visible = false
 	if input_adapter != null:
-		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(false)
 
 
 func request_restart() -> void:
@@ -710,6 +712,8 @@ func _on_resume_countdown_finished() -> void:
 		_pause_button.disabled = false
 	if dsp_clock != null:
 		dsp_clock.resume()
+	if input_adapter != null:
+		input_adapter.set_input_enabled(true)
 	resume_requested.emit()
 
 

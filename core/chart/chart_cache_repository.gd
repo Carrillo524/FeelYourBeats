@@ -3,7 +3,7 @@ extends RefCounted
 
 const DEFAULT_CACHE_DIR: String = "user://charts_cache"
 const DEFAULT_RECORDS_PATH: String = "user://song_records.cfg"
-const CACHE_SCHEMA_VERSION: String = "v6"
+const CACHE_SCHEMA_VERSION: String = "v7"
 const BUILTIN_DEMO_SONG_KEY: String = "builtin://demo_128bpm"
 const LEGACY_DEMO_SONG_KEY: String = "fyb_demo_128bpm"
 
@@ -32,6 +32,12 @@ static func normalize_song_key(p_audio_path: String) -> String:
 		while user_tail.begins_with("/"):
 			user_tail = user_tail.substr(1)
 		return "user://%s" % user_tail
+
+	if lower_cleaned.begins_with("content://"):
+		var content_tail: String = lower_cleaned.substr(10).strip_edges()
+		while content_tail.begins_with("/"):
+			content_tail = content_tail.substr(1)
+		return "content://%s" % content_tail
 
 	while lower_cleaned.contains("//"):
 		lower_cleaned = lower_cleaned.replace("//", "/")

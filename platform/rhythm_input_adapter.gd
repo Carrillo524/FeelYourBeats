@@ -16,6 +16,7 @@ const LANE_3: int = 3
 
 var _active_touches: Dictionary[int, int] = {}
 var _active_keys: Dictionary[int, int] = {}
+var _input_enabled: bool = true
 var _warned_missing_clock: bool = false
 
 
@@ -28,8 +29,33 @@ func _notification(p_what: int) -> void:
 		reset_input_state()
 
 
+func set_input_enabled(p_enabled: bool) -> void:
+	if not p_enabled:
+		_input_enabled = false
+		reset_input_state()
+		return
+	_input_enabled = true
+
+
+func is_input_enabled() -> bool:
+	return _input_enabled
+
+
+func can_accept_input() -> bool:
+	if not _input_enabled:
+		return false
+	if dsp_clock != null and dsp_clock.is_paused():
+		return false
+	return true
+
+
 func process_input_event(p_event: InputEvent) -> void:
 	if p_event == null:
+		return
+
+	if not can_accept_input():
+		if not _active_touches.is_empty() or not _active_keys.is_empty():
+			reset_input_state()
 		return
 
 	if p_event is InputEventScreenTouch:

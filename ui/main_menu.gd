@@ -88,9 +88,12 @@ const RELEASE_MODAL_Z_INDEX: int = 80
 const RELEASE_STATE_SETTINGS_PATH: String = "user://user_settings.cfg"
 const RELEASE_STATE_SECTION: String = "release_notes"
 const RELEASE_STATE_KEY_LAST_READ: String = "last_read_release_tag"
+const STORAGE_MIGRATION_SECTION: String = "storage"
+const STORAGE_MIGRATION_KEY: String = "storage_migration_version"
+const STORAGE_MIGRATION_TARGET_VERSION: int = 1
 const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
 const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
-const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.1.0:\n• Pantalla completa responsiva para PC y rotación vertical/horizontal en Android.\n• Controles de teclado en PC (D, F, J, K y flechas) compatibles con Tap y Hold.\n• Efectos de acierto, toque y desaparición sincronizados exactamente con la pista centrada.\n• Optimización de rendimiento a 60/120 Hz y compatibilidad gráfica universal en Android.\n• Aviso inicial de fotosensibilidad y mejoras de audio en segundo plano."
+const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.0:\n• Nuevo fondo reactivo «Espectro»: espectro simétrico neón de 16 bandas con realce adaptativo (sin meseta en EDM denso) y brillo potenciado en Drops.\n• Compuerta de silencio real: adiós a los beats fantasma en pausas o partes mudas de la canción.\n• Entrada bloqueada en pausa: se desactivan toques y teclado durante la pausa, el conteo 3-2-1 y los resultados.\n• Detección de notas mejorada: mayor sensibilidad en intros suaves y canciones de solo piano (caché v7).\n• VFX de gameplay unificados: 6 estilos de impacto sin solapamiento táctil, «Estrella» con destello difuminado y física mejorada en «Fractura».\n• Almacenamiento limpio: ya no duplica tus canciones importadas (con migración automática que conserva todos tus récords).\n• Soporte nativo en Android para audio M4A/AAC, OPUS y FLAC mediante decodificador nativo integrado."
 const COLOR_UPDATE_BADGE: Color = Color(1.0, 0.23, 0.36, 1.0)
 const COLOR_UPDATE_BADGE_GLOW: Color = Color(1.0, 0.23, 0.36, 0.42)
 
@@ -153,6 +156,7 @@ const COLOR_WHITE_DIVIDER: Color = Color(1.0, 1.0, 1.0, 0.24)
 @export var background_settings_path: String = ReactiveBackgroundConfig.DEFAULT_SETTINGS_PATH
 @export var effects_settings_path: String = GameplayEffectsConfig.DEFAULT_SETTINGS_PATH
 @export var release_state_settings_path: String = RELEASE_STATE_SETTINGS_PATH
+@export var storage_settings_path: String = RELEASE_STATE_SETTINGS_PATH
 @export var enable_remote_release_check: bool = true
 @export var allow_scene_change: bool = true
 
@@ -410,6 +414,7 @@ func _ready() -> void:
 	_apply_external_fonts()
 	_connect_dependencies()
 	reload_gameplay_effects_settings()
+	run_storage_migration_if_needed()
 	_reload_all_track_lists()
 	_refresh_tab_visuals()
 	_refresh_modal_option_styles()
@@ -458,7 +463,12 @@ func _process(p_delta: float) -> void:
 	_live_menu_bass = maxf(0.0, _live_menu_bass - (3.8 * dt))
 
 	var bgm_active: bool = menu_bgm_player != null and menu_bgm_player.is_bgm_enabled and menu_bgm_player.get_track_count() > 0
-	var combined_energy: float = clampf(maxf(_title_bass_boost, _live_menu_bass), 0.0, 1.0) if bgm_active else 0.0
+	var bgm_audible: bool = bgm_active and (
+		audio_analyzer == null
+		or not audio_analyzer.live_monitoring_enabled
+		or audio_analyzer.is_audio_present()
+	)
+	var combined_energy: float = clampf(maxf(_title_bass_boost, _live_menu_bass), 0.0, 1.0) if bgm_audible else 0.0
 
 	if _title_screen_container != null and _title_screen_container.visible and not _is_playing_startup_intro:
 		var ambient_wave: float = sin(_pulse_phase) * 0.5 + 0.5
@@ -1433,64 +1443,142 @@ func select_track_by_index(p_index: int) -> void:
 	open_song_setup_modal(_song_entries[clamped])
 
 
+func run_storage_migration_if_needed() -> Dictionary:
+	var cfg: ConfigFile = ConfigFile.new()
+	if FileAccess.file_exists(storage_settings_path):
+		cfg.load(storage_settings_path)
+	var current_version: int = int(cfg.get_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, 0))
+	if current_version >= STORAGE_MIGRATION_TARGET_VERSION:
+		return {
+			"migrated": false,
+			"deleted_files": 0,
+			"pruned_recent_entries": 0,
+			"version": current_version,
+		}
+
+	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
+	var legacy_prefix: String = normalized_dir + "/"
+	var deleted_files: int = 0
+	var dir: DirAccess = DirAccess.open(normalized_dir)
+	if dir != null:
+		var files_to_delete: Array[String] = []
+		dir.list_dir_begin()
+		var entry_name: String = dir.get_next()
+		while not entry_name.is_empty():
+			if not dir.current_is_dir() and entry_name != "." and entry_name != "..":
+				files_to_delete.append(entry_name)
+			entry_name = dir.get_next()
+		dir.list_dir_end()
+		for i: int in range(files_to_delete.size()):
+			var del_err: Error = dir.remove(files_to_delete[i])
+			if del_err == OK:
+				deleted_files += 1
+		DirAccess.remove_absolute(normalized_dir)
+
+	var pruned_recent_entries: int = _prune_legacy_imported_recent_tracks(legacy_prefix)
+
+	var settings_parent: String = storage_settings_path.get_base_dir()
+	if not settings_parent.is_empty() and settings_parent != "user://":
+		DirAccess.make_dir_recursive_absolute(settings_parent)
+	cfg.set_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, STORAGE_MIGRATION_TARGET_VERSION)
+	cfg.save(storage_settings_path)
+
+	return {
+		"migrated": true,
+		"deleted_files": deleted_files,
+		"pruned_recent_entries": pruned_recent_entries,
+		"version": STORAGE_MIGRATION_TARGET_VERSION,
+	}
+
+
+func _prune_legacy_imported_recent_tracks(p_legacy_prefix: String) -> int:
+	if not FileAccess.file_exists(_recent_tracks_path):
+		return 0
+	var existing_entries: Array[Dictionary] = _load_imported_catalog_entries()
+	if existing_entries.is_empty():
+		return 0
+
+	var legacy_prefix_lower: String = p_legacy_prefix.replace("\\", "/").to_lower()
+	var kept_paths: Array[String] = []
+	var kept_titles: Dictionary = {}
+	var kept_keys: Dictionary = {}
+	var pruned_count: int = 0
+
+	for i: int in range(existing_entries.size()):
+		var entry: Dictionary = existing_entries[i]
+		var item_path: String = str(entry.get("audio_path", "")).strip_edges()
+		var normalized_item_lower: String = item_path.replace("\\", "/").to_lower()
+		if item_path.is_empty() or normalized_item_lower.begins_with(legacy_prefix_lower):
+			pruned_count += 1
+			continue
+		var item_norm: String = ChartCacheRepository.normalize_song_key(item_path)
+		var item_key: String = str(entry.get("song_key", item_norm)).strip_edges()
+		if item_key.is_empty():
+			item_key = item_norm
+		kept_paths.append(item_path)
+		kept_keys[item_norm] = item_key
+		var item_title: String = str(entry.get("title", "")).strip_edges()
+		if not item_title.is_empty():
+			kept_titles[item_key] = item_title
+
+	if pruned_count > 0:
+		var recent_cfg: ConfigFile = ConfigFile.new()
+		recent_cfg.set_value("recent", "paths", PackedStringArray(kept_paths))
+		recent_cfg.set_value("recent_meta", "titles", kept_titles)
+		recent_cfg.set_value("recent_meta", "song_keys", kept_keys)
+		recent_cfg.save(_recent_tracks_path)
+
+	return pruned_count
+
+
+func _get_active_supported_audio_extensions() -> PackedStringArray:
+	if not AndroidAudioDecoder.is_available():
+		return SUPPORTED_AUDIO_EXTENSIONS
+	var combined: PackedStringArray = SUPPORTED_AUDIO_EXTENSIONS.duplicate()
+	for i: int in range(AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS.size()):
+		var extra_ext: String = AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS[i]
+		if not combined.has(extra_ext):
+			combined.append(extra_ext)
+	return combined
+
+
+func _build_audio_file_dialog_filters() -> PackedStringArray:
+	if AndroidAudioDecoder.is_available():
+		return PackedStringArray(["*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio"])
+	return PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+
+
 func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 	var cleaned: String = p_source_path.strip_edges()
 	if cleaned.is_empty():
 		return {"ok": false, "error": "Ruta de archivo vacía."}
 
-	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
+	if cleaned.begins_with("content://") and AndroidAudioDecoder.is_available():
+		AndroidAudioDecoder.take_persistable_read_permission(cleaned)
 
-	# If already stored inside the persistent imported directory, keep it in place
-	if cleaned.begins_with(normalized_dir + "/") and FileAccess.file_exists(cleaned):
-		var existing_key: String = ChartCacheRepository.normalize_song_key(cleaned)
-		var existing_title: String = _resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
-		return {
-			"ok": true,
-			"audio_path": cleaned,
-			"title": existing_title,
-			"song_key": existing_key,
-			"error": "",
-		}
+	if not FileAccess.file_exists(cleaned):
+		return {"ok": false, "error": "No se encontró el archivo de audio seleccionado."}
 
-	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(cleaned)
-	if raw_bytes.is_empty():
+	var header_bytes: PackedByteArray = AudioAnalyzer.read_audio_header_bytes(cleaned, 96)
+	if header_bytes.is_empty():
 		return {"ok": false, "error": "No se pudo leer el archivo de audio seleccionado."}
 
-	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(raw_bytes, cleaned)
-	if detected_ext.is_empty() or not SUPPORTED_AUDIO_EXTENSIONS.has(detected_ext):
-		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG o WAV)."}
+	var allowed_exts: PackedStringArray = _get_active_supported_audio_extensions()
+	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(header_bytes, cleaned)
+	if detected_ext.is_empty() or not allowed_exts.has(detected_ext):
+		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(header_bytes, cleaned)
+		if not unsupported_codec.is_empty():
+			return {
+				"ok": false,
+				"error": "Formato %s no soportado por el motor (usa MP3, OGG Vorbis o WAV)." % unsupported_codec,
+			}
+		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG Vorbis o WAV)."}
 
-	var display_title: String = _resolve_imported_song_title(cleaned, raw_bytes, "")
-
-	var dir_err: Error = DirAccess.make_dir_recursive_absolute(normalized_dir)
-	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
-		return {"ok": false, "error": "No se pudo crear la carpeta de canciones importadas."}
-
-	var content_hash: String = _compute_bytes_short_hash(raw_bytes)
-	var safe_stem: String = _sanitize_filename_stem(display_title)
-	var dest_path: String = "%s/%s_%s.%s" % [normalized_dir, safe_stem, content_hash, detected_ext]
-
-	var needs_write: bool = true
-	if FileAccess.file_exists(dest_path):
-		var existing_file: FileAccess = FileAccess.open(dest_path, FileAccess.READ)
-		if existing_file != null:
-			var existing_len: int = existing_file.get_length()
-			existing_file.close()
-			if existing_len == raw_bytes.size():
-				needs_write = false
-
-	if needs_write:
-		var out_file: FileAccess = FileAccess.open(dest_path, FileAccess.WRITE)
-		if out_file == null:
-			return {"ok": false, "error": "No se pudo guardar una copia local de la canción."}
-		out_file.store_buffer(raw_bytes)
-		out_file.flush()
-		out_file.close()
-
-	var song_key: String = ChartCacheRepository.normalize_song_key(dest_path)
+	var display_title: String = _resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
+	var song_key: String = ChartCacheRepository.normalize_song_key(cleaned)
 	return {
 		"ok": true,
-		"audio_path": dest_path,
+		"audio_path": cleaned,
 		"title": display_title,
 		"song_key": song_key,
 		"error": "",
@@ -1747,6 +1835,10 @@ func prepare_session_launch_payload() -> Dictionary:
 	var payload: Dictionary = _build_launch_payload(is_demo, audio_path, title)
 
 	if is_demo or audio_path.is_empty() or audio_analyzer == null:
+		return payload
+
+	if not audio_path.begins_with("res://") and not FileAccess.file_exists(audio_path):
+		payload["error"] = "No se encontró el archivo original de la canción (puede haberse movido o eliminado)."
 		return payload
 
 	var stream: AudioStream = audio_analyzer.load_audio_stream(audio_path)
@@ -2490,6 +2582,13 @@ func _run_song_processing_worker(p_job: Dictionary) -> void:
 
 	var stream: AudioStream = p_job.get("preloaded_stream", null) as AudioStream
 	if stream == null:
+		if not audio_path.begins_with("res://") and not FileAccess.file_exists(audio_path):
+			call_deferred(
+				&"_on_song_processing_completed",
+				job_id,
+				{"error": "No se encontró el archivo original de la canción (puede haberse movido o eliminado)."}
+			)
+			return
 		stream = AudioAnalyzer.load_external_audio_stream_data(audio_path)
 	if stream == null:
 		call_deferred(
@@ -2868,6 +2967,7 @@ func _open_import_file_dialog(p_platform_name: String) -> void:
 		return
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.use_native_dialog = true
+	_file_dialog.filters = _build_audio_file_dialog_filters()
 	if p_platform_name == "Android":
 		if DirAccess.dir_exists_absolute(ANDROID_SHARED_STORAGE_DIR):
 			_file_dialog.current_dir = ANDROID_SHARED_STORAGE_DIR
@@ -3256,10 +3356,10 @@ func _on_exit_confirm_quit_pressed() -> void:
 
 static func get_local_app_version() -> String:
 	if _cached_local_app_version.is_empty():
-		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.1.0")).strip_edges()
+		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.0")).strip_edges()
 		if raw_ver.begins_with("v") or raw_ver.begins_with("V"):
 			raw_ver = raw_ver.substr(1)
-		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.1.0"
+		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.0"
 	return _cached_local_app_version
 
 
@@ -3864,7 +3964,11 @@ func _format_song_display_title(p_raw_path: String) -> String:
 		file_part = file_part.substr(colon_idx + 1)
 
 	var ext_lower: String = file_part.get_extension().to_lower()
-	var base_name: String = file_part.get_basename() if SUPPORTED_AUDIO_EXTENSIONS.has(ext_lower) else file_part
+	var known_audio_ext: bool = (
+		SUPPORTED_AUDIO_EXTENSIONS.has(ext_lower)
+		or AndroidAudioDecoder.is_decodable_extension(ext_lower)
+	)
+	var base_name: String = file_part.get_basename() if known_audio_ext else file_part
 	var cleaned: String = " ".join(base_name.replace("\t", " ").split(" ", false)).strip_edges()
 	return cleaned if not cleaned.is_empty() else "Pista"
 
@@ -3975,22 +4079,6 @@ func _reload_all_track_lists() -> void:
 
 	if not titles_upgraded.is_empty():
 		_update_persisted_imported_titles(titles_upgraded)
-
-	# Also include any audio files present inside user://imported_songs/ not yet listed in config
-	var disk_imported_paths: PackedStringArray = _scan_imported_songs_dir()
-	for k: int in range(disk_imported_paths.size()):
-		var disk_path: String = disk_imported_paths[k]
-		var disk_key: String = ChartCacheRepository.normalize_song_key(disk_path)
-		if not seen_imported.has(disk_key) and FileAccess.file_exists(disk_path):
-			seen_imported[disk_key] = true
-			_imported_entries.append({
-				"is_demo": false,
-				"song_key": disk_key,
-				"audio_path": disk_path,
-				"title": _resolve_imported_song_title(disk_path, PackedByteArray(), disk_path),
-				"title_resolved": true,
-				"source_tag": "IMPORTADA",
-			})
 
 	if _selected_entry.is_empty() and not _song_entries.is_empty():
 		_selected_entry = _song_entries[0].duplicate()
@@ -4863,7 +4951,7 @@ func _ensure_ui_nodes() -> void:
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.use_native_dialog = true
-	_file_dialog.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+	_file_dialog.filters = _build_audio_file_dialog_filters()
 	_file_dialog.file_selected.connect(_on_file_selected)
 	add_child(_file_dialog)
 
@@ -5320,8 +5408,15 @@ func _build_browser_screen_ui() -> void:
 
 	_bg_style_buttons.clear()
 	var bg_style_rows: Array[PackedStringArray] = [
-		PackedStringArray([ReactiveBackgroundConfig.STYLE_CLASSIC, ReactiveBackgroundConfig.STYLE_NEBULA]),
-		PackedStringArray([ReactiveBackgroundConfig.STYLE_AURORA, ReactiveBackgroundConfig.STYLE_ECLIPSE]),
+		PackedStringArray([
+			ReactiveBackgroundConfig.STYLE_CLASSIC,
+			ReactiveBackgroundConfig.STYLE_NEBULA,
+			ReactiveBackgroundConfig.STYLE_AURORA,
+		]),
+		PackedStringArray([
+			ReactiveBackgroundConfig.STYLE_ECLIPSE,
+			ReactiveBackgroundConfig.STYLE_POLYGON,
+		]),
 	]
 	for bg_row_idx: int in range(bg_style_rows.size()):
 		var bg_row: HBoxContainer = HBoxContainer.new()
@@ -5391,9 +5486,49 @@ func _build_browser_screen_ui() -> void:
 
 	settings_vbox.add_child(_create_white_divider("SettingsDivider_5", 0))
 
+	var vanish_fx_header: Label = Label.new()
+	vanish_fx_header.name = "SettingsVanishEffectHeader"
+	vanish_fx_header.text = "EFECTO DE IMPACTO"
+	vanish_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
+	vanish_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
+	settings_vbox.add_child(vanish_fx_header)
+
+	_vanish_effect_buttons.clear()
+	var vanish_rows: Array[PackedStringArray] = [
+		PackedStringArray([
+			GameplayEffectsConfig.VANISH_FIREWORK,
+			GameplayEffectsConfig.VANISH_ZOOM_FADE,
+			GameplayEffectsConfig.VANISH_FRACTURE,
+		]),
+		PackedStringArray([
+			GameplayEffectsConfig.VANISH_WAVE,
+			GameplayEffectsConfig.VANISH_DOUBLE_DIAMOND,
+			GameplayEffectsConfig.VANISH_MUSICAL_NOTE,
+		]),
+	]
+	for vf_row_idx: int in range(vanish_rows.size()):
+		var vanish_fx_row: HBoxContainer = HBoxContainer.new()
+		vanish_fx_row.name = "VanishEffectRow" if vf_row_idx == 0 else "VanishEffectRow%d" % (vf_row_idx + 1)
+		vanish_fx_row.add_theme_constant_override("separation", 10)
+		settings_vbox.add_child(vanish_fx_row)
+
+		var row_ids: PackedStringArray = vanish_rows[vf_row_idx]
+		for vf_col_idx: int in range(row_ids.size()):
+			var vf_id: String = row_ids[vf_col_idx]
+			var vf_btn: Button = _create_compact_settings_button(
+				"VanishEffect_%s" % vf_id,
+				GameplayEffectsConfig.vanish_effect_to_label(vf_id)
+			)
+			vf_btn.add_theme_font_size_override("font_size", 26)
+			vf_btn.pressed.connect(_on_vanish_effect_selected.bind(vf_id))
+			vanish_fx_row.add_child(vf_btn)
+			_vanish_effect_buttons[vf_id] = vf_btn
+
+	settings_vbox.add_child(_create_white_divider("SettingsDivider_6", 0))
+
 	var touch_fx_header: Label = Label.new()
 	touch_fx_header.name = "SettingsTouchEffectHeader"
-	touch_fx_header.text = "EFECTO TÁCTIL"
+	touch_fx_header.text = "EFECTO TÁCTIL (MENÚ)"
 	touch_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
 	touch_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
 	settings_vbox.add_child(touch_fx_header)
@@ -5414,32 +5549,6 @@ func _build_browser_screen_ui() -> void:
 		tf_btn.pressed.connect(_on_touch_effect_selected.bind(tf_id))
 		touch_fx_row.add_child(tf_btn)
 		_touch_effect_buttons[tf_id] = tf_btn
-
-	settings_vbox.add_child(_create_white_divider("SettingsDivider_6", 0))
-
-	var vanish_fx_header: Label = Label.new()
-	vanish_fx_header.name = "SettingsVanishEffectHeader"
-	vanish_fx_header.text = "EFECTO DE DESVANECIMIENTO"
-	vanish_fx_header.add_theme_font_size_override("font_size", SETTINGS_LABEL_FONT_SIZE)
-	vanish_fx_header.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
-	settings_vbox.add_child(vanish_fx_header)
-
-	_vanish_effect_buttons.clear()
-	var vanish_fx_row: HBoxContainer = HBoxContainer.new()
-	vanish_fx_row.name = "VanishEffectRow"
-	vanish_fx_row.add_theme_constant_override("separation", 10)
-	settings_vbox.add_child(vanish_fx_row)
-
-	for vf_idx: int in range(GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS.size()):
-		var vf_id: String = GameplayEffectsConfig.SUPPORTED_VANISH_EFFECTS[vf_idx]
-		var vf_btn: Button = _create_compact_settings_button(
-			"VanishEffect_%s" % vf_id,
-			GameplayEffectsConfig.vanish_effect_to_label(vf_id)
-		)
-		vf_btn.add_theme_font_size_override("font_size", 28)
-		vf_btn.pressed.connect(_on_vanish_effect_selected.bind(vf_id))
-		vanish_fx_row.add_child(vf_btn)
-		_vanish_effect_buttons[vf_id] = vf_btn
 
 	_configure_touch_scroll_container(_settings_scroll)
 

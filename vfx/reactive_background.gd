@@ -27,8 +27,17 @@ static var _cached_star_arm_directions: PackedVector2Array = PackedVector2Array(
 const CROWN_BASE_CYAN_TURQUOISE: Color = Color(0.22, 0.94, 0.96, 1.0)
 const CROWN_TOP_VIOLET_NEON: Color = Color(0.56, 0.38, 1.0, 1.0)
 const CROWN_CORE_BRIGHT: Color = Color(0.46, 0.98, 0.98, 1.0)
+const CLASSIC_GRADE_PERFECT_COLOR: Color = Color(0.68, 1.0, 0.96, 1.0)
+const CLASSIC_GRADE_GREAT_COLOR: Color = Color(0.24, 0.90, 1.0, 1.0)
+const CLASSIC_GRADE_GOOD_COLOR: Color = Color(0.26, 0.62, 0.98, 1.0)
+const STAR_UPPER_ARM_LEN_RATIO: float = 2.28
+const STAR_LOWER_ARM_LEN_RATIO: float = 1.28
+const STAR_OUTER_HW_BASE_RATIO: float = 0.38
+const STAR_OUTER_HW_DROP_RATIO: float = 0.48
+const STAR_CORE_HW_BASE_RATIO: float = 0.19
+const STAR_CORE_HW_DROP_RATIO: float = 0.24
 const DEFAULT_HIT_LINE_NORMALIZED_Y: float = 0.75
-const LANE_FLASH_DECAY_PER_SEC: float = 5.5
+const LANE_FLASH_DECAY_PER_SEC: float = 4.6
 const ENERGY_LERP_SPEED: float = 6.0
 const SPECTRUM_ATTACK_SPEED: float = 14.0
 const SPECTRUM_DECAY_SPEED: float = 6.5
@@ -48,6 +57,8 @@ const EDGE_MAX_REACH_LATERAL: float = 0.044
 const EDGE_LATERAL_WAVE_BOOST: float = 1.60
 const EDGE_MAX_OPACITY: float = 0.52
 const EDGE_EPSILON: float = 0.004
+const AUDIO_ACTIVITY_ATTACK_RATE: float = 14.0
+const AUDIO_ACTIVITY_RELEASE_RATE: float = 6.5
 
 # Smooth temporal envelope for Clásico style (dynamic horizon contrast + drop-only halo + reactivity-tamed motion)
 const CLASSIC_PULSE_FLOOR: float = 0.14
@@ -133,6 +144,24 @@ const AURORA_COLOR_TURQUOISE: Color = Color(0.06, 0.84, 0.78, 1.0)
 const AURORA_COLOR_CYAN: Color = Color(0.08, 0.76, 0.91, 1.0)
 const AURORA_COLOR_VIOLET: Color = Color(0.48, 0.24, 0.90, 1.0)
 
+const POLYGON_HALF_BAND_COUNT: int = AudioAnalyzer.MULTI_BAND_COUNT
+const POLYGON_CTRL_COUNT: int = (POLYGON_HALF_BAND_COUNT * 2) - 1
+const POLYGON_SPLINE_SUBDIVS: int = 4
+const POLYGON_CURVE_POINT_COUNT: int = ((POLYGON_CTRL_COUNT - 1) * POLYGON_SPLINE_SUBDIVS) + 1
+const POLYGON_BAND_ATTACK_RATE: float = 13.5
+const POLYGON_BAND_RELEASE_RATE: float = 4.4
+const POLYGON_BAND_SILENCE_RELEASE_RATE: float = 7.8
+const POLYGON_BEAT_DECAY_RATE: float = 4.2
+const POLYGON_DROP_DECAY_RATE: float = 2.0
+const POLYGON_MAX_RGB_CHANNEL: float = 0.92
+const POLYGON_MAX_FILL_ALPHA: float = 0.46
+const POLYGON_BASE_TOP_COLOR: Color = Color(0.018, 0.022, 0.068, 1.0)
+const POLYGON_BASE_BOTTOM_COLOR: Color = Color(0.044, 0.020, 0.096, 1.0)
+const POLYGON_COLOR_CENTER_CYAN: Color = Color(0.14, 0.88, 0.92, 1.0)
+const POLYGON_COLOR_MID_BLUE: Color = Color(0.24, 0.54, 0.92, 1.0)
+const POLYGON_COLOR_EDGE_VIOLET: Color = Color(0.60, 0.24, 0.92, 1.0)
+const POLYGON_COLOR_DROP_MAGENTA: Color = Color(0.90, 0.24, 0.78, 1.0)
+
 @export var dsp_clock: DSPClock = null
 @export var hit_judge: HitJudge = null
 @export var audio_analyzer: AudioAnalyzer = null
@@ -151,22 +180,23 @@ var _bg_config: ReactiveBackgroundConfig = ReactiveBackgroundConfig.new()
 var _backdrop_mode: int = BackdropMode.GAMEPLAY
 var _menu_bgm_active: bool = true
 var _aspect_ratio: float = 1080.0 / 1920.0
-var _beat_pulse: float = CLASSIC_PULSE_FLOOR
-var _beat_pulse_target: float = CLASSIC_PULSE_FLOOR
-var _classic_bass: float = CLASSIC_BASS_FLOOR
-var _classic_bass_target: float = CLASSIC_BASS_FLOOR
+var _beat_pulse: float = 0.0
+var _beat_pulse_target: float = 0.0
+var _classic_bass: float = 0.0
+var _classic_bass_target: float = 0.0
 var _classic_mid: float = 0.0
 var _classic_high: float = 0.0
-var _classic_energy: float = CLASSIC_ENERGY_FLOOR
+var _classic_energy: float = 0.0
 var _edge_glow_target: float = 0.0
 var _edge_drop_target: float = 0.0
 var _edge_width_target: float = EDGE_BASE_WIDTH
 var _drop_sustain_timer_sec: float = 0.0
 var _drop_halo_amount: float = 0.0
-var _current_energy: float = 0.2
-var _target_energy: float = 0.2
+var _current_energy: float = 0.0
+var _target_energy: float = 0.0
 var _current_tier: int = 0
 var _lane_flashes: Vector4 = Vector4.ZERO
+var _lane_flash_grades: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
 var _target_bass: float = 0.0
 var _target_mid: float = 0.0
 var _target_high: float = 0.0
@@ -174,6 +204,11 @@ var _smoothed_bass: float = 0.0
 var _smoothed_mid: float = 0.0
 var _smoothed_high: float = 0.0
 var _prev_bass_sample: float = 0.0
+var _audio_audible: bool = false
+var _audio_activity_weight: float = 0.0
+var _silence_hold_timer_sec: float = 0.0
+var _live_bass_sample: float = 0.0
+var _live_total_sample: float = 0.0
 var _zoom_bounce: float = 0.0
 var _ambient_phase: float = 0.0
 var _shake_intensity: float = 0.0
@@ -210,6 +245,22 @@ var _aurora_drop_boost: float = 0.0
 var _aurora_pulse_count: int = 0
 var _aurora_vertical_texture: GradientTexture2D = null
 var _aurora_horizontal_texture: GradientTexture2D = null
+
+var _polygon_time: float = 0.0
+var _polygon_color_phase: float = 0.0
+var _polygon_beat_boost: float = 0.0
+var _polygon_drop_boost: float = 0.0
+var _polygon_pulse_count: int = 0
+var _polygon_has_live_bands: bool = false
+var _polygon_target_bands: PackedFloat32Array = PackedFloat32Array()
+var _polygon_smoothed_bands: PackedFloat32Array = PackedFloat32Array()
+var _polygon_spatial_bands: PackedFloat32Array = PackedFloat32Array()
+var _polygon_ctrl_heights: PackedFloat32Array = PackedFloat32Array()
+var _polygon_ctrl_smooth_buf: PackedFloat32Array = PackedFloat32Array()
+var _polygon_curve_pts: PackedVector2Array = PackedVector2Array()
+var _polygon_body_cols: PackedColorArray = PackedColorArray()
+var _polygon_blur_up_texture: GradientTexture2D = null
+var _polygon_body_texture: GradientTexture2D = null
 var _hit_effect_style: String = HIT_EFFECT_CLASSIC
 var _vfx_relief_scale: float = 1.0
 var _hit_line_normalized_y: float = DEFAULT_HIT_LINE_NORMALIZED_Y
@@ -236,12 +287,15 @@ func _init() -> void:
 	color = Color(0.05, 0.05, 0.12, 1.0)
 	_quad_pts_buf.resize(4)
 	_quad_cols_buf.resize(4)
+	_init_polygon_buffers()
 	_nebula_cloud_texture = _create_nebula_cloud_texture()
 	_eclipse_halo_texture = _create_eclipse_halo_texture()
 	_eclipse_core_shadow_texture = _create_eclipse_core_shadow_texture()
 	_eclipse_core_glow_texture = _create_eclipse_core_glow_texture()
 	_aurora_vertical_texture = _create_aurora_vertical_texture()
 	_aurora_horizontal_texture = _create_aurora_horizontal_texture()
+	_polygon_blur_up_texture = _create_polygon_blur_up_texture()
+	_polygon_body_texture = _create_polygon_body_texture()
 	_hit_beam_texture = _create_hit_beam_texture()
 	_hit_beam_vertical_texture = _create_hit_beam_vertical_texture()
 	_hit_radial_texture = _create_hit_radial_texture()
@@ -324,15 +378,118 @@ func connect_dependencies() -> void:
 	if audio_analyzer != null:
 		if not audio_analyzer.spectrum_updated.is_connected(_on_spectrum_updated):
 			audio_analyzer.spectrum_updated.connect(_on_spectrum_updated)
+		if not audio_analyzer.spectrum_bands_updated.is_connected(_on_spectrum_bands_updated):
+			audio_analyzer.spectrum_bands_updated.connect(_on_spectrum_bands_updated)
+		if not audio_analyzer.audio_presence_changed.is_connected(_on_audio_presence_changed):
+			audio_analyzer.audio_presence_changed.connect(_on_audio_presence_changed)
+		if audio_analyzer.live_monitoring_enabled:
+			_audio_audible = audio_analyzer.is_audio_present()
+		_sync_analyzer_multi_band_mode()
+
+
+func _sync_analyzer_multi_band_mode() -> void:
+	if audio_analyzer != null:
+		audio_analyzer.set_multi_band_enabled(is_polygon_style_active())
+
+
+func _init_polygon_buffers() -> void:
+	_polygon_target_bands.resize(POLYGON_HALF_BAND_COUNT)
+	_polygon_smoothed_bands.resize(POLYGON_HALF_BAND_COUNT)
+	_polygon_spatial_bands.resize(POLYGON_HALF_BAND_COUNT)
+	for i: int in range(POLYGON_HALF_BAND_COUNT):
+		_polygon_target_bands[i] = 0.0
+		_polygon_smoothed_bands[i] = 0.0
+		_polygon_spatial_bands[i] = 0.0
+	_polygon_ctrl_heights.resize(POLYGON_CTRL_COUNT)
+	_polygon_ctrl_smooth_buf.resize(POLYGON_CTRL_COUNT)
+	for j: int in range(POLYGON_CTRL_COUNT):
+		_polygon_ctrl_heights[j] = 0.0
+		_polygon_ctrl_smooth_buf[j] = 0.0
+	_polygon_curve_pts.resize(POLYGON_CURVE_POINT_COUNT)
+	_polygon_body_cols.resize(POLYGON_CURVE_POINT_COUNT)
+
+
+func _on_audio_presence_changed(p_is_audible: bool) -> void:
+	_audio_audible = p_is_audible
+	if not _audio_audible:
+		_silence_hold_timer_sec = 0.0
+
+
+func is_audio_audible() -> bool:
+	return _is_audio_audible_for_beats()
+
+
+func get_audio_activity_weight() -> float:
+	return _audio_activity_weight
+
+
+func _is_audio_audible_for_beats() -> bool:
+	if _backdrop_mode == BackdropMode.MENU and not _menu_bgm_active:
+		return false
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		return audio_analyzer.is_audio_present()
+	return _audio_audible
+
+
+func _step_silence_gate(p_dt: float) -> void:
+	if _backdrop_mode == BackdropMode.MENU and not _menu_bgm_active:
+		_audio_audible = false
+		_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_audio_audible = audio_analyzer.is_audio_present()
+		_live_bass_sample = audio_analyzer.get_live_bass_energy()
+		_live_total_sample = audio_analyzer.get_live_total_energy()
+	else:
+		if (
+			_live_total_sample >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+			or _live_bass_sample >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+		):
+			_audio_audible = true
+			_silence_hold_timer_sec = 0.0
+		elif _audio_audible:
+			if (
+				_live_total_sample < AudioAnalyzer.SILENCE_CLOSE_TOTAL_THRESHOLD
+				and _live_bass_sample < AudioAnalyzer.SILENCE_CLOSE_BASS_THRESHOLD
+			):
+				_silence_hold_timer_sec += p_dt
+				var is_digital_silence: bool = (
+					_live_total_sample <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+					and _live_bass_sample <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+				)
+				var required_hold: float = (
+					AudioAnalyzer.SILENCE_FAST_CLOSE_HOLD_SEC
+					if is_digital_silence
+					else AudioAnalyzer.SILENCE_CLOSE_HOLD_SEC
+				)
+				if _silence_hold_timer_sec >= required_hold:
+					_audio_audible = false
+			else:
+				_silence_hold_timer_sec = 0.0
+
+	var target_activity: float = 1.0 if _audio_audible else 0.0
+	_audio_activity_weight = _exp_smooth(
+		_audio_activity_weight,
+		target_activity,
+		AUDIO_ACTIVITY_ATTACK_RATE,
+		AUDIO_ACTIVITY_RELEASE_RATE,
+		p_dt
+	)
+	if target_activity <= 0.0 and _audio_activity_weight < 0.002:
+		_audio_activity_weight = 0.0
+	if not _audio_audible:
+		_target_energy = maxf(0.0, _target_energy - (SPECTRUM_DECAY_SPEED * p_dt))
 
 
 func _process(p_delta: float) -> void:
 	var dt: float = maxf(0.0, p_delta)
 	var is_classic: bool = is_classic_style_active()
-	_ambient_phase += dt * AMBIENT_BREATH_SPEED
+	_step_silence_gate(dt)
+	_ambient_phase += dt * AMBIENT_BREATH_SPEED * _audio_activity_weight
 	_shake_phase += dt * (CLASSIC_SHAKE_OSCILLATION_SPEED if is_classic else SHAKE_OSCILLATION_SPEED)
 
 	_current_energy = lerpf(_current_energy, _target_energy, clampf(ENERGY_LERP_SPEED * dt, 0.0, 1.0))
+	if not _audio_audible and _target_energy <= 0.0 and _current_energy < 0.002:
+		_current_energy = 0.0
 
 	var bass_rate: float = SPECTRUM_ATTACK_SPEED if _target_bass > _smoothed_bass else SPECTRUM_DECAY_SPEED
 	var mid_rate: float = SPECTRUM_ATTACK_SPEED if _target_mid > _smoothed_mid else SPECTRUM_DECAY_SPEED
@@ -341,6 +498,13 @@ func _process(p_delta: float) -> void:
 	_smoothed_bass = lerpf(_smoothed_bass, _target_bass, clampf(bass_rate * dt, 0.0, 1.0))
 	_smoothed_mid = lerpf(_smoothed_mid, _target_mid, clampf(mid_rate * dt, 0.0, 1.0))
 	_smoothed_high = lerpf(_smoothed_high, _target_high, clampf(high_rate * dt, 0.0, 1.0))
+	if not _audio_audible:
+		if _smoothed_bass < 0.002:
+			_smoothed_bass = 0.0
+		if _smoothed_mid < 0.002:
+			_smoothed_mid = 0.0
+		if _smoothed_high < 0.002:
+			_smoothed_high = 0.0
 
 	_target_bass = maxf(0.0, _target_bass - (SPECTRUM_DECAY_SPEED * dt))
 	_target_mid = maxf(0.0, _target_mid - (SPECTRUM_DECAY_SPEED * dt))
@@ -352,20 +516,23 @@ func _process(p_delta: float) -> void:
 		var react_mult: float = _bg_config.get_reactivity_multiplier()
 		var react_norm: float = clampf((react_mult - 0.55) / 0.90, 0.0, 1.0)
 		var max_zoom_for_react: float = lerpf(0.028, CLASSIC_MAX_ZOOM_BOUNCE, react_norm)
-		var classic_ambient: float = (sin(_ambient_phase) * 0.5 + 0.5) * lerpf(0.004, 0.010, react_norm)
+		var classic_ambient: float = (sin(_ambient_phase) * 0.5 + 0.5) * lerpf(0.004, 0.010, react_norm) * _audio_activity_weight
 		var zoom_drive: float = ((_classic_bass * 0.036) + (_beat_pulse * 0.020) + (_drop_halo_amount * 0.012)) * lerpf(0.42, 1.05, react_norm)
 		var target_classic_zoom: float = clampf(
 			zoom_drive + classic_ambient,
 			0.0,
 			max_zoom_for_react
 		)
+		var zoom_release_rate: float = CLASSIC_ZOOM_RELEASE_RATE if _audio_audible else maxf(CLASSIC_ZOOM_RELEASE_RATE, 5.5)
 		_zoom_bounce = _exp_smooth(
 			_zoom_bounce,
 			target_classic_zoom,
 			CLASSIC_ZOOM_ATTACK_RATE,
-			CLASSIC_ZOOM_RELEASE_RATE,
+			zoom_release_rate,
 			dt
 		)
+		if not _audio_audible and _zoom_bounce < 0.001:
+			_zoom_bounce = 0.0
 
 		_shake_target *= exp(-CLASSIC_SHAKE_TARGET_DECAY_RATE * dt)
 		if _shake_target < 0.001:
@@ -398,13 +565,15 @@ func _process(p_delta: float) -> void:
 			_shake_offset_px = Vector2.ZERO
 			_shake_offset_uv = Vector2.ZERO
 	else:
-		var ambient_breath: float = (sin(_ambient_phase) * 0.5 + 0.5) * AMBIENT_ZOOM_AMPLITUDE
+		var ambient_breath: float = (sin(_ambient_phase) * 0.5 + 0.5) * AMBIENT_ZOOM_AMPLITUDE * _audio_activity_weight
 		var target_zoom: float = clampf(
 			(_smoothed_bass * 0.16) + (_beat_pulse * 0.07) + ambient_breath,
 			0.0,
 			MAX_ZOOM_BOUNCE
 		)
 		_zoom_bounce = lerpf(_zoom_bounce, target_zoom, clampf(ZOOM_DECAY_SPEED * dt, 0.0, 1.0))
+		if not _audio_audible and _zoom_bounce < 0.001:
+			_zoom_bounce = 0.0
 
 		_shake_intensity = maxf(0.0, _shake_intensity - (SHAKE_DECAY_SPEED * dt))
 		if _shake_intensity > 0.001:
@@ -437,6 +606,8 @@ func _process(p_delta: float) -> void:
 		step_aurora(dt)
 	elif is_eclipse_style_active():
 		step_eclipse(dt)
+	elif is_polygon_style_active():
+		step_polygon(dt)
 	else:
 		_sync_shader_parameters()
 		if _hit_effect_overlay != null and get_global_hit_flash_energy() > 0.004:
@@ -450,6 +621,8 @@ func _draw() -> void:
 		_draw_aurora_backdrop()
 	elif is_eclipse_style_active():
 		_draw_eclipse_backdrop()
+	elif is_polygon_style_active():
+		_draw_polygon_backdrop()
 
 
 func apply_background_config(p_config: ReactiveBackgroundConfig) -> void:
@@ -484,6 +657,10 @@ func is_eclipse_style_active() -> bool:
 	return _bg_config.style == ReactiveBackgroundConfig.STYLE_ECLIPSE
 
 
+func is_polygon_style_active() -> bool:
+	return _bg_config.style == ReactiveBackgroundConfig.STYLE_POLYGON
+
+
 func get_nebula_cloud_count() -> int:
 	return NEBULA_CLOUD_COUNT if is_nebula_style_active() else 0
 
@@ -494,7 +671,7 @@ func get_nebula_cloud_texture() -> GradientTexture2D:
 
 func _compute_nebula_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_nebula_beat_boost * 0.85) + maxf(_nebula_drop_boost * 0.80, tier_drop) + (_smoothed_bass * 0.62) + (_smoothed_mid * 0.18)) * react_mult,
 		0.0,
@@ -515,7 +692,7 @@ func get_nebula_breath_scale() -> float:
 
 func get_nebula_core_boost() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.82 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.82 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		(maxf(_nebula_drop_boost, tier_drop) + (_nebula_beat_boost * 0.45) + (_smoothed_bass * 0.32)) * react_mult,
 		0.0,
@@ -559,7 +736,7 @@ func get_nebula_cloud_color(p_cloud_idx: int = 0) -> Color:
 
 func get_nebula_cloud_alpha(p_cloud_idx: int = 0) -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.46 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	var energy_drive: float = clampf(
 		((_smoothed_bass * 0.42) + (_nebula_beat_boost * 0.50) + maxf(_nebula_drop_boost * 0.58, tier_drop)) * react_mult,
 		0.0,
@@ -583,7 +760,7 @@ func get_eclipse_core_glow_texture() -> GradientTexture2D:
 
 func _compute_eclipse_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.85 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.85 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_eclipse_beat_boost * 1.05) + maxf(_eclipse_drop_boost * 0.90, tier_drop) + (_smoothed_bass * 0.65)) * react_mult,
 		0.0,
@@ -593,7 +770,7 @@ func _compute_eclipse_musical_drive() -> float:
 
 func _compute_eclipse_target_scale() -> float:
 	var drive: float = _compute_eclipse_musical_drive()
-	var ambient_swell: float = sin(_eclipse_time * 1.05) * 0.035
+	var ambient_swell: float = sin(_eclipse_time * 1.05) * 0.035 * _audio_activity_weight
 	return clampf(ECLIPSE_SCALE_IDLE + ambient_swell + (drive * 0.42), ECLIPSE_SCALE_MIN, ECLIPSE_SCALE_MAX)
 
 
@@ -657,6 +834,7 @@ func is_custom_hit_flash_rendering() -> bool:
 		is_nebula_style_active()
 		or is_aurora_style_active()
 		or is_eclipse_style_active()
+		or is_polygon_style_active()
 		or _hit_effect_style == HIT_EFFECT_STAR
 		or _hit_effect_style == HIT_EFFECT_CROWN
 	)
@@ -872,7 +1050,7 @@ func get_aurora_horizontal_texture() -> GradientTexture2D:
 
 func get_aurora_undulation_multiplier() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.65 if _current_tier >= 3 else (0.42 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.65 if _current_tier >= 3 else (0.42 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	var drive: float = clampf(
 		((_aurora_beat_boost * 0.90) + maxf(_aurora_drop_boost * 0.72, tier_drop) + (_smoothed_mid * 0.42) + (_smoothed_bass * 0.28)) * react_mult,
 		0.0,
@@ -883,7 +1061,7 @@ func get_aurora_undulation_multiplier() -> float:
 
 func _compute_aurora_musical_drive() -> float:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var tier_drop: float = 0.72 if _current_tier >= 3 else (0.48 if _current_tier >= 2 else 0.0)
+	var tier_drop: float = (0.72 if _current_tier >= 3 else (0.48 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
 	return clampf(
 		((_aurora_beat_boost * 0.95) + maxf(_aurora_drop_boost * 0.80, tier_drop) + (_smoothed_bass * 0.52) + (_smoothed_high * 0.18)) * react_mult,
 		0.0,
@@ -923,6 +1101,13 @@ func trigger_wave_pulse(p_strength: float = 0.85, p_is_drop: bool = false, _p_by
 		_eclipse_pulse_scale = lerpf(_eclipse_pulse_scale, target_scale, 0.55)
 		_eclipse_pulse_count += 1
 		queue_redraw()
+	elif is_polygon_style_active():
+		_polygon_beat_boost = maxf(_polygon_beat_boost, s)
+		if p_is_drop:
+			_polygon_drop_boost = maxf(_polygon_drop_boost, s)
+		_polygon_color_phase = wrapf(_polygon_color_phase + (0.52 if p_is_drop else 0.22), 0.0, TAU)
+		_polygon_pulse_count += 1
+		queue_redraw()
 
 
 func step_nebula(p_delta: float) -> void:
@@ -936,9 +1121,9 @@ func step_nebula(p_delta: float) -> void:
 	if _nebula_drop_boost < 0.002:
 		_nebula_drop_boost = 0.0
 
-	var drift_speed: float = 0.48 + (_compute_nebula_musical_drive() * 0.22)
+	var drift_speed: float = (0.48 + (_compute_nebula_musical_drive() * 0.22)) * _audio_activity_weight
 	_nebula_time += dt * drift_speed
-	var color_speed: float = 0.42 + (_nebula_beat_boost * 0.65) + (_nebula_drop_boost * 0.95) + (_smoothed_bass * 0.35)
+	var color_speed: float = (0.42 + (_nebula_beat_boost * 0.65) + (_nebula_drop_boost * 0.95) + (_smoothed_bass * 0.35)) * _audio_activity_weight
 	_nebula_color_phase = wrapf(_nebula_color_phase + (dt * color_speed), 0.0, TAU)
 	queue_redraw()
 
@@ -957,10 +1142,12 @@ func step_eclipse(p_delta: float) -> void:
 	var target_scale: float = _compute_eclipse_target_scale()
 	var scale_rate: float = ECLIPSE_SCALE_ATTACK_RATE if target_scale > _eclipse_pulse_scale else ECLIPSE_SCALE_RELEASE_RATE
 	_eclipse_pulse_scale = lerpf(_eclipse_pulse_scale, target_scale, clampf(scale_rate * dt, 0.0, 1.0))
+	if not _audio_audible and absf(_eclipse_pulse_scale - ECLIPSE_SCALE_IDLE) < 0.001:
+		_eclipse_pulse_scale = ECLIPSE_SCALE_IDLE
 
-	_eclipse_time += dt * (0.78 + (_eclipse_drop_boost * 0.45))
+	_eclipse_time += dt * (0.78 + (_eclipse_drop_boost * 0.45)) * _audio_activity_weight
 	_eclipse_color_phase = wrapf(
-		_eclipse_color_phase + (dt * (0.48 + (_eclipse_drop_boost * 0.85) + (_eclipse_beat_boost * 0.50))),
+		_eclipse_color_phase + (dt * (0.48 + (_eclipse_drop_boost * 0.85) + (_eclipse_beat_boost * 0.50)) * _audio_activity_weight),
 		0.0,
 		TAU
 	)
@@ -979,13 +1166,137 @@ func step_aurora(p_delta: float) -> void:
 		_aurora_drop_boost = 0.0
 
 	var undul_mult: float = get_aurora_undulation_multiplier()
-	_aurora_time += dt * (0.65 + (0.35 * undul_mult))
-	_aurora_color_phase = wrapf(_aurora_color_phase + (dt * 0.28 * (1.0 + (_aurora_drop_boost * 0.5))), 0.0, TAU)
+	_aurora_time += dt * (0.65 + (0.35 * undul_mult)) * _audio_activity_weight
+	_aurora_color_phase = wrapf(_aurora_color_phase + (dt * 0.28 * (1.0 + (_aurora_drop_boost * 0.5)) * _audio_activity_weight), 0.0, TAU)
+	queue_redraw()
+
+
+func inject_spectrum_bands(p_bands: PackedFloat32Array) -> void:
+	_on_spectrum_bands_updated(p_bands)
+
+
+func _on_spectrum_bands_updated(p_bands: PackedFloat32Array) -> void:
+	if p_bands.is_empty():
+		return
+	_polygon_has_live_bands = true
+	var src_count: int = p_bands.size()
+	var audible: bool = _is_audio_audible_for_beats()
+	for i: int in range(POLYGON_HALF_BAND_COUNT):
+		if not audible:
+			_polygon_target_bands[i] = 0.0
+		else:
+			var src_idx: int = clampi(int(floor((float(i) / float(POLYGON_HALF_BAND_COUNT)) * float(src_count))), 0, src_count - 1)
+			_polygon_target_bands[i] = clampf(p_bands[src_idx], 0.0, 1.0)
+
+
+func _synthesize_polygon_bands_from_macro(p_bass: float, p_mid: float, p_high: float) -> void:
+	for i: int in range(POLYGON_HALF_BAND_COUNT):
+		var frac: float = float(i) / float(maxi(1, POLYGON_HALF_BAND_COUNT - 1))
+		var val: float = 0.0
+		if frac < 0.35:
+			val = lerpf(p_bass, p_mid, smoothstep(0.0, 0.35, frac))
+		elif frac < 0.72:
+			val = lerpf(p_mid, p_high, smoothstep(0.35, 0.72, frac))
+		else:
+			val = p_high * lerpf(1.0, 0.65, smoothstep(0.72, 1.0, frac))
+		_polygon_target_bands[i] = clampf(val, 0.0, 1.0)
+
+
+func _compute_polygon_drop_factor() -> float:
+	var tier_drop: float = (0.85 if _current_tier >= 3 else (0.55 if _current_tier >= 2 else 0.0)) * _audio_activity_weight
+	var sustained: float = _drop_halo_amount * _audio_activity_weight
+	return clampf(maxf(maxf(_polygon_drop_boost, tier_drop), sustained), 0.0, 1.0)
+
+
+func get_polygon_pulse_count() -> int:
+	return _polygon_pulse_count
+
+
+func get_polygon_drop_boost() -> float:
+	return _polygon_drop_boost
+
+
+func get_polygon_smoothed_bands() -> PackedFloat32Array:
+	return _polygon_smoothed_bands.duplicate()
+
+
+func get_polygon_max_height_ratio(p_bounds: Vector2 = Vector2.ZERO) -> float:
+	var bounds: Vector2 = p_bounds if (p_bounds.x > 1.0 and p_bounds.y > 1.0) else _resolve_draw_bounds()
+	var aspect: float = clampf(bounds.x / maxf(1.0, bounds.y), 0.25, 4.0)
+	var aspect_t: float = clampf((aspect - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)
+	return lerpf(0.48, 0.54, aspect_t)
+
+
+func get_polygon_glow_intensity() -> float:
+	var drop_factor: float = _compute_polygon_drop_factor()
+	return clampf((0.45 + (_polygon_beat_boost * 0.25) + (drop_factor * 0.70)) * _audio_activity_weight, 0.0, 1.25)
+
+
+func get_polygon_blur_multiplier() -> float:
+	var drop_factor: float = _compute_polygon_drop_factor()
+	return 1.0 + ((_polygon_beat_boost * 0.28) + (drop_factor * 1.18)) * _audio_activity_weight
+
+
+func get_polygon_fill_alpha() -> float:
+	var drop_factor: float = _compute_polygon_drop_factor()
+	var beat_drive: float = clampf((_polygon_beat_boost * 0.65) + (_smoothed_bass * 0.35), 0.0, 1.0)
+	return clampf((0.16 + (beat_drive * 0.10) + (drop_factor * 0.20)) * _audio_activity_weight, 0.0, POLYGON_MAX_FILL_ALPHA)
+
+
+func get_polygon_curve_points_for_bounds(p_bounds: Vector2 = Vector2.ZERO) -> PackedVector2Array:
+	var bounds: Vector2 = p_bounds if (p_bounds.x > 1.0 and p_bounds.y > 1.0) else _resolve_draw_bounds()
+	_rebuild_polygon_curve_geometry(bounds)
+	return _polygon_curve_pts.duplicate()
+
+
+func step_polygon(p_delta: float) -> void:
+	if not is_polygon_style_active():
+		return
+	var dt: float = clampf(p_delta, 0.0, 0.1)
+	var audible: bool = _is_audio_audible_for_beats()
+	var beat_decay: float = POLYGON_BEAT_DECAY_RATE if audible else maxf(POLYGON_BEAT_DECAY_RATE, 7.5)
+	var drop_decay: float = POLYGON_DROP_DECAY_RATE if audible else maxf(POLYGON_DROP_DECAY_RATE, 6.0)
+	_polygon_beat_boost *= exp(-beat_decay * dt)
+	if _polygon_beat_boost < 0.002:
+		_polygon_beat_boost = 0.0
+	_polygon_drop_boost *= exp(-drop_decay * dt)
+	if _polygon_drop_boost < 0.002:
+		_polygon_drop_boost = 0.0
+
+	var release_rate: float = POLYGON_BAND_RELEASE_RATE if audible else POLYGON_BAND_SILENCE_RELEASE_RATE
+
+	for i: int in range(POLYGON_HALF_BAND_COUNT):
+		var target_val: float = clampf(_polygon_target_bands[i], 0.0, 1.0) if audible else 0.0
+		var smoothed: float = _exp_smooth(
+			_polygon_smoothed_bands[i],
+			target_val,
+			POLYGON_BAND_ATTACK_RATE,
+			release_rate,
+			dt
+		)
+		if not audible and smoothed < 0.002:
+			smoothed = 0.0
+		_polygon_smoothed_bands[i] = smoothed
+		if not audible:
+			_polygon_target_bands[i] = 0.0
+
+	var drop_factor: float = _compute_polygon_drop_factor()
+	_polygon_time += dt * (0.55 + (drop_factor * 0.55)) * _audio_activity_weight
+	_polygon_color_phase = wrapf(
+		_polygon_color_phase + (dt * (0.28 + (_polygon_beat_boost * 0.35) + (drop_factor * 0.65)) * _audio_activity_weight),
+		0.0,
+		TAU
+	)
 	queue_redraw()
 
 
 func is_classic_style_active() -> bool:
-	return not is_nebula_style_active() and not is_aurora_style_active() and not is_eclipse_style_active()
+	return (
+		not is_nebula_style_active()
+		and not is_aurora_style_active()
+		and not is_eclipse_style_active()
+		and not is_polygon_style_active()
+	)
 
 
 func get_classic_energy_level() -> float:
@@ -1050,6 +1361,11 @@ func set_backdrop_mode(p_mode: int) -> void:
 func set_menu_bgm_active(p_active: bool) -> void:
 	_menu_bgm_active = p_active
 	if not _menu_bgm_active and _backdrop_mode == BackdropMode.MENU:
+		_audio_audible = false
+		_audio_activity_weight = 0.0
+		_silence_hold_timer_sec = 0.0
+		_live_bass_sample = 0.0
+		_live_total_sample = 0.0
 		_target_bass = 0.0
 		_target_mid = 0.0
 		_target_high = 0.0
@@ -1195,8 +1511,23 @@ func _compute_classic_bass_impulse_target(p_strength: float) -> float:
 
 
 func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
+	if not _is_audio_audible_for_beats():
+		return
+	var live_bass: float = maxf(maxf(_smoothed_bass, _target_bass), _live_bass_sample)
+	var live_total: float = maxf(_live_total_sample, _current_energy)
+	var live_drive: float = maxf(live_bass, live_total * 0.70)
+	if live_drive < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+
 	var tier_norm: float = float(_current_tier) / 3.0
-	var kick_strength: float = clampf(0.42 + (0.38 * maxf(_smoothed_bass, _target_bass)) + (0.20 * tier_norm), 0.25, 1.0)
+	var kick_strength: float = clampf(
+		(live_bass * 0.72) + (live_total * 0.24) + (tier_norm * 0.14 * _audio_activity_weight),
+		0.0,
+		1.0
+	)
+	if kick_strength < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+
 	_beat_pulse_target = maxf(_beat_pulse_target, _compute_classic_beat_target(kick_strength))
 	_classic_bass_target = maxf(_classic_bass_target, _compute_classic_bass_impulse_target(kick_strength))
 	_beat_pulse_count += 1
@@ -1206,7 +1537,7 @@ func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
 		var classic_shake: float = clampf(kick_strength * (0.22 + (0.38 * tier_norm)) * motion_scale, 0.0, 1.0)
 		_shake_target = maxf(_shake_target, classic_shake)
 	else:
-		_zoom_bounce = clampf(_zoom_bounce + 0.05, 0.0, MAX_ZOOM_BOUNCE)
+		_zoom_bounce = clampf(_zoom_bounce + (0.05 * kick_strength), 0.0, MAX_ZOOM_BOUNCE)
 		_shake_intensity = clampf(maxf(_shake_intensity, kick_strength * (0.45 + 0.55 * tier_norm)), 0.0, 1.0)
 
 	_trigger_edge_beat_impulse(kick_strength)
@@ -1219,9 +1550,13 @@ func _on_intensity_changed(p_block: IntensityBlock) -> void:
 	if p_block == null:
 		return
 	var prev_tier: int = _current_tier
-	_target_energy = clampf(p_block.energy, 0.0, 1.0)
 	_current_tier = clampi(p_block.tier, IntensityBlock.MIN_TIER, IntensityBlock.MAX_TIER)
 	_intensity_change_count += 1
+	if not _is_audio_audible_for_beats():
+		_sync_shader_parameters()
+		return
+
+	_target_energy = clampf(p_block.energy, 0.0, 1.0)
 	if _current_tier >= 2 and _current_tier > prev_tier:
 		if is_classic_style_active():
 			if _is_sustained_classic_drop_active():
@@ -1241,6 +1576,9 @@ func _on_intensity_changed(p_block: IntensityBlock) -> void:
 	elif is_eclipse_style_active() and _current_tier >= 2:
 		_eclipse_drop_boost = maxf(_eclipse_drop_boost, 0.85 if _current_tier >= 3 else 0.64)
 		queue_redraw()
+	elif is_polygon_style_active() and _current_tier >= 2:
+		_polygon_drop_boost = maxf(_polygon_drop_boost, 0.86 if _current_tier >= 3 else 0.64)
+		queue_redraw()
 	_sync_shader_parameters()
 
 
@@ -1254,12 +1592,31 @@ func _on_spectrum_updated(
 	var clamped_total: float = clampf(p_total_energy, 0.0, 1.0)
 	var bass_jump: float = clamped_bass - _prev_bass_sample
 	_prev_bass_sample = clamped_bass
+	_live_bass_sample = clamped_bass
+	_live_total_sample = clamped_total
+
+	if (
+		clamped_total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or clamped_bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		if _backdrop_mode != BackdropMode.MENU or _menu_bgm_active:
+			_audio_audible = true
+			_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_audio_audible = audio_analyzer.is_audio_present()
 
 	_target_bass = clamped_bass
 	_target_mid = clampf(p_mid_energy, 0.0, 1.0)
 	_target_high = clampf(p_high_energy, 0.0, 1.0)
-	_target_energy = clampf(maxf(_target_energy * 0.75, clamped_total), 0.0, 1.0)
+	if _is_audio_audible_for_beats():
+		_target_energy = clampf(maxf(_target_energy * 0.75, clamped_total), 0.0, 1.0)
+	else:
+		_target_energy = clampf(_target_energy * 0.75, 0.0, 1.0)
 	_spectrum_update_count += 1
+
+	if not _is_audio_audible_for_beats():
+		_sync_shader_parameters()
+		return
 
 	var is_bass_transient: bool = bass_jump >= 0.14 or (clamped_bass >= 0.58 and bass_jump >= 0.06)
 	var is_gameplay_drop: bool = (
@@ -1305,6 +1662,15 @@ func _on_spectrum_updated(
 		if clamped_bass >= 0.65 and clamped_total >= 0.62:
 			_eclipse_drop_boost = maxf(_eclipse_drop_boost, clampf(clamped_total, 0.55, 1.0))
 		queue_redraw()
+	elif is_polygon_style_active():
+		if not _polygon_has_live_bands:
+			_synthesize_polygon_bands_from_macro(clamped_bass, _target_mid, _target_high)
+		if bass_jump >= 0.08 or clamped_bass >= 0.38:
+			var poly_swell: float = clampf((clamped_bass * 0.72) + (maxf(0.0, bass_jump) * 1.05), 0.18, 0.92)
+			_polygon_beat_boost = maxf(_polygon_beat_boost, poly_swell)
+		if clamped_bass >= 0.65 and clamped_total >= 0.62:
+			_polygon_drop_boost = maxf(_polygon_drop_boost, clampf(clamped_total, 0.55, 1.0))
+		queue_redraw()
 
 	_sync_shader_parameters()
 
@@ -1327,16 +1693,20 @@ func _on_note_judged(p_lane: int, p_grade: int, _p_error_ms: float, _p_combo: in
 	match p_lane:
 		0:
 			_lane_flashes.x = maxf(_lane_flashes.x, flash_strength)
+			_lane_flash_grades[0] = p_grade
 		1:
 			_lane_flashes.y = maxf(_lane_flashes.y, flash_strength)
+			_lane_flash_grades[1] = p_grade
 		2:
 			_lane_flashes.z = maxf(_lane_flashes.z, flash_strength)
+			_lane_flash_grades[2] = p_grade
 		3:
 			_lane_flashes.w = maxf(_lane_flashes.w, flash_strength)
+			_lane_flash_grades[3] = p_grade
 		_:
 			pass
 
-	if is_nebula_style_active() or is_aurora_style_active() or is_eclipse_style_active():
+	if is_nebula_style_active() or is_aurora_style_active() or is_eclipse_style_active() or is_polygon_style_active():
 		queue_redraw()
 	else:
 		_sync_shader_parameters()
@@ -1357,7 +1727,7 @@ func _setup_shader_material() -> void:
 
 
 func _is_gameplay_drop_active() -> bool:
-	if _backdrop_mode != BackdropMode.GAMEPLAY:
+	if _backdrop_mode != BackdropMode.GAMEPLAY or not _audio_audible:
 		return false
 	var peak_bass: float = maxf(_smoothed_bass, _target_bass)
 	var peak_energy: float = maxf(_current_energy, _target_energy)
@@ -1389,10 +1759,11 @@ func _step_classic_envelope(p_delta: float) -> void:
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
 	var react_norm: float = clampf((react_mult - 0.55) / 0.90, 0.0, 1.0)
 	var glow_scale: float = _get_classic_glow_scale()
+	var floor_weight: float = _audio_activity_weight if active_floor_enabled else 0.0
 
-	var pulse_floor: float = CLASSIC_PULSE_FLOOR if active_floor_enabled else 0.0
-	var bass_floor: float = CLASSIC_BASS_FLOOR if active_floor_enabled else 0.0
-	var energy_floor: float = CLASSIC_ENERGY_FLOOR if active_floor_enabled else 0.12
+	var pulse_floor: float = CLASSIC_PULSE_FLOOR * floor_weight
+	var bass_floor: float = CLASSIC_BASS_FLOOR * floor_weight
+	var energy_floor: float = CLASSIC_ENERGY_FLOOR * floor_weight
 
 	# Peak-and-Release AR envelope for beat pulse: attacks smoothly to exact peak, then releases exponentially to floor
 	if _beat_pulse_target > pulse_floor:
@@ -1400,18 +1771,24 @@ func _step_classic_envelope(p_delta: float) -> void:
 		if _beat_pulse >= _beat_pulse_target - 0.02:
 			_beat_pulse_target = pulse_floor
 	else:
+		_beat_pulse_target = pulse_floor
 		_beat_pulse = _exp_smooth(_beat_pulse, pulse_floor, CLASSIC_PULSE_ATTACK_RATE, CLASSIC_PULSE_RELEASE_RATE, p_delta)
+	if not _audio_audible and _beat_pulse < 0.002:
+		_beat_pulse = 0.0
 
 	var bass_scale: float = lerpf(0.52, 1.15, react_norm)
 	var bass_cap: float = lerpf(0.49, 1.00, react_norm)
 	var live_bass_target: float = clampf(maxf(bass_floor, _smoothed_bass * bass_scale), bass_floor, bass_cap)
+	var bass_release_rate: float = CLASSIC_BASS_RELEASE_RATE if _audio_audible else maxf(CLASSIC_BASS_RELEASE_RATE, 6.0)
 	if _classic_bass_target > live_bass_target:
-		_classic_bass = _exp_smooth(_classic_bass, _classic_bass_target, CLASSIC_BASS_ATTACK_RATE, CLASSIC_BASS_RELEASE_RATE, p_delta)
+		_classic_bass = _exp_smooth(_classic_bass, _classic_bass_target, CLASSIC_BASS_ATTACK_RATE, bass_release_rate, p_delta)
 		if _classic_bass >= _classic_bass_target - 0.02:
 			_classic_bass_target = bass_floor
 	else:
 		_classic_bass_target = bass_floor
-		_classic_bass = _exp_smooth(_classic_bass, live_bass_target, CLASSIC_BASS_ATTACK_RATE, CLASSIC_BASS_RELEASE_RATE, p_delta)
+		_classic_bass = _exp_smooth(_classic_bass, live_bass_target, CLASSIC_BASS_ATTACK_RATE, bass_release_rate, p_delta)
+	if not _audio_audible and _classic_bass < 0.002:
+		_classic_bass = 0.0
 
 	_classic_mid = _exp_smooth(
 		_classic_mid,
@@ -1427,6 +1804,11 @@ func _step_classic_envelope(p_delta: float) -> void:
 		CLASSIC_SPECTRUM_RELEASE_RATE,
 		p_delta
 	)
+	if not _audio_audible:
+		if _classic_mid < 0.002:
+			_classic_mid = 0.0
+		if _classic_high < 0.002:
+			_classic_high = 0.0
 	var beat_above_floor: float = maxf(0.0, _beat_pulse - pulse_floor)
 	var energy_lift: float = energy_floor + (beat_above_floor * lerpf(0.28, 0.58, react_norm))
 	var target_classic_energy: float = clampf(
@@ -1441,11 +1823,13 @@ func _step_classic_envelope(p_delta: float) -> void:
 		CLASSIC_ENERGY_RELEASE_RATE,
 		p_delta
 	)
+	if not _audio_audible and _classic_energy < 0.002:
+		_classic_energy = 0.0
 
-	# Sustained Gameplay Drop/Clímax detector (prevents song intro or isolated spikes from triggering ring/edge halo)
+	# Sustained Gameplay Drop/Clímax detector (prevents song intro, silence breaks or isolated spikes from triggering ring/edge halo)
 	var raw_drop_condition: bool = false
-	if _backdrop_mode == BackdropMode.GAMEPLAY:
-		if _current_tier >= 3:
+	if _backdrop_mode == BackdropMode.GAMEPLAY and _audio_audible:
+		if _current_tier >= 3 and maxf(_smoothed_bass, _live_total_sample) >= 0.25:
 			raw_drop_condition = true
 		elif (
 			_current_tier >= 2
@@ -1633,6 +2017,10 @@ func _apply_active_style_mode() -> void:
 		material = null
 		color = ECLIPSE_BASE_TOP_COLOR
 		queue_redraw()
+	elif is_polygon_style_active():
+		material = null
+		color = POLYGON_BASE_TOP_COLOR
+		queue_redraw()
 	else:
 		_setup_shader_material()
 		material = _shader_material
@@ -1642,8 +2030,11 @@ func _apply_active_style_mode() -> void:
 		_aurora_drop_boost = 0.0
 		_eclipse_beat_boost = 0.0
 		_eclipse_drop_boost = 0.0
+		_polygon_beat_boost = 0.0
+		_polygon_drop_boost = 0.0
 		_sync_shader_parameters()
 		queue_redraw()
+	_sync_analyzer_multi_band_mode()
 
 
 func _draw_vertical_dark_gradient(p_w: float, p_h: float, p_top: Color, p_bottom: Color) -> void:
@@ -1997,6 +2388,261 @@ func _draw_aurora_backdrop() -> void:
 	_draw_global_note_hit_flashes(bounds)
 
 
+static func _catmull_rom_1d(p0: float, p1: float, p2: float, p3: float, p_t: float) -> float:
+	var t2: float = p_t * p_t
+	var t3: float = t2 * p_t
+	return 0.5 * (
+		(2.0 * p1)
+		+ ((-p0 + p2) * p_t)
+		+ (((2.0 * p0) - (5.0 * p1) + (4.0 * p2) - p3) * t2)
+		+ ((-p0 + (3.0 * p1) - (3.0 * p2) + p3) * t3)
+	)
+
+
+func _sample_polygon_neon_color(p_dist_from_center_norm: float, p_drop_factor: float) -> Color:
+	var d: float = clampf(p_dist_from_center_norm, 0.0, 1.0)
+	var col: Color = POLYGON_COLOR_CENTER_CYAN
+	if d < 0.50:
+		col = POLYGON_COLOR_CENTER_CYAN.lerp(POLYGON_COLOR_MID_BLUE, smoothstep(0.0, 0.50, d))
+	else:
+		col = POLYGON_COLOR_MID_BLUE.lerp(POLYGON_COLOR_EDGE_VIOLET, smoothstep(0.50, 1.0, d))
+
+	var phase_shift: float = (sin(_polygon_color_phase + (d * 2.2)) * 0.5 + 0.5) * 0.14
+	col = col.lerp(POLYGON_COLOR_CENTER_CYAN if d > 0.5 else POLYGON_COLOR_EDGE_VIOLET, phase_shift)
+
+	if p_drop_factor > 0.005:
+		var drop_accent: Color = POLYGON_COLOR_CENTER_CYAN.lerp(POLYGON_COLOR_DROP_MAGENTA, clampf(0.32 + (d * 0.55), 0.0, 1.0))
+		col = col.lerp(drop_accent, clampf(p_drop_factor * 0.42, 0.0, 0.48))
+
+	return Color(
+		minf(col.r, POLYGON_MAX_RGB_CHANNEL),
+		minf(col.g, POLYGON_MAX_RGB_CHANNEL),
+		minf(col.b, POLYGON_MAX_RGB_CHANNEL),
+		1.0
+	)
+
+
+func _rebuild_polygon_curve_geometry(p_bounds: Vector2) -> float:
+	var w: float = maxf(1.0, p_bounds.x)
+	var h: float = maxf(1.0, p_bounds.y)
+	var max_height_ratio: float = get_polygon_max_height_ratio(p_bounds)
+	var max_height_px: float = h * max_height_ratio
+	var drop_factor: float = _compute_polygon_drop_factor()
+	var beat_lift: float = 1.0 + (_polygon_beat_boost * 0.14) + (drop_factor * 0.12)
+
+	# 1. Adaptive musical body lift + anti-plateau contrast (lifts valleys/flanks in airy tracks & preserves wave motion in dense EDM)
+	var react_mult: float = _bg_config.get_reactivity_multiplier()
+	var height_gain: float = lerpf(0.84, 1.24, clampf((react_mult - 0.55) / 0.90, 0.0, 1.0))
+	var band_sum: float = 0.0
+	for s_i: int in range(POLYGON_HALF_BAND_COUNT):
+		band_sum += clampf(_polygon_smoothed_bands[s_i], 0.0, 1.0)
+	var mean_band: float = band_sum / float(maxi(1, POLYGON_HALF_BAND_COUNT))
+	var density_factor: float = smoothstep(0.48, 0.82, mean_band)
+	var base_lift: float = clampf(mean_band * lerpf(0.22, 0.04, density_factor) * _audio_activity_weight, 0.0, 0.22)
+	var curve_exp: float = lerpf(0.84, 1.08, density_factor)
+	var body_weight: float = lerpf(0.86, 0.64, density_factor)
+	var pos_contrast_gain: float = lerpf(0.22, 2.05, density_factor)
+	var neg_contrast_gain: float = lerpf(0.0, 1.85, density_factor)
+
+	# Gentle outer edge taper over the last 3 bands so flanks stay fuller without collapsing to 0
+	for i: int in range(POLYGON_HALF_BAND_COUNT):
+		var edge_taper: float = 1.0
+		var dist_from_end: int = (POLYGON_HALF_BAND_COUNT - 1) - i
+		if dist_from_end < 3:
+			edge_taper = lerpf(0.62, 1.0, smoothstep(0.0, 3.0, float(dist_from_end)))
+		var raw: float = clampf(_polygon_smoothed_bands[i], 0.0, 1.0)
+		var curved: float = pow(raw, curve_exp)
+		var rel_delta: float = raw - mean_band
+		var rel_contrast: float = (
+			rel_delta * pos_contrast_gain
+			if rel_delta >= 0.0
+			else rel_delta * neg_contrast_gain
+		)
+		var shaped: float = clampf((curved * body_weight) + base_lift + rel_contrast, 0.0, 1.20)
+		var boosted: float = shaped * height_gain * beat_lift * edge_taper
+		# Soft-knee ceiling above 0.76 prevents dense tracks from flattening into a static plateau
+		var final_val: float = boosted
+		if final_val > 0.76:
+			final_val = 0.76 + (0.24 * tanh((final_val - 0.76) / 0.34))
+		_polygon_spatial_bands[i] = clampf(final_val, 0.0, 1.0)
+
+	# 2. Mirror symmetrically around center index (15): band 0 at center, bands 1..15 to left & right
+	var center_idx: int = POLYGON_HALF_BAND_COUNT - 1
+	for ctrl_idx: int in range(POLYGON_CTRL_COUNT):
+		var band_idx: int = absi(ctrl_idx - center_idx)
+		_polygon_ctrl_heights[ctrl_idx] = _polygon_spatial_bands[band_idx] * max_height_px
+
+	# 3. Two-pass 5-tap symmetric Gaussian smoothing on mirrored profile (eliminates sawtooth peaks)
+	for _pass_idx: int in range(2):
+		for c_i: int in range(POLYGON_CTRL_COUNT):
+			var vm2: float = _polygon_ctrl_heights[maxi(0, c_i - 2)]
+			var vm1: float = _polygon_ctrl_heights[maxi(0, c_i - 1)]
+			var v0: float = _polygon_ctrl_heights[c_i]
+			var vp1: float = _polygon_ctrl_heights[mini(POLYGON_CTRL_COUNT - 1, c_i + 1)]
+			var vp2: float = _polygon_ctrl_heights[mini(POLYGON_CTRL_COUNT - 1, c_i + 2)]
+			_polygon_ctrl_smooth_buf[c_i] = (vm2 * 0.10) + (vm1 * 0.22) + (v0 * 0.36) + (vp1 * 0.22) + (vp2 * 0.10)
+		for copy_i: int in range(POLYGON_CTRL_COUNT):
+			_polygon_ctrl_heights[copy_i] = _polygon_ctrl_smooth_buf[copy_i]
+
+	# 4. Subdivide symmetrically with Catmull-Rom spline into preallocated curve points
+	var seg_count: int = POLYGON_CTRL_COUNT - 1
+	var peak_height_px: float = 0.0
+	var out_idx: int = 0
+	for seg: int in range(seg_count):
+		var h0: float = _polygon_ctrl_heights[maxi(0, seg - 1)]
+		var h1: float = _polygon_ctrl_heights[seg]
+		var h2: float = _polygon_ctrl_heights[seg + 1]
+		var h3: float = _polygon_ctrl_heights[mini(POLYGON_CTRL_COUNT - 1, seg + 2)]
+		var step_limit: int = POLYGON_SPLINE_SUBDIVS if seg < seg_count - 1 else POLYGON_SPLINE_SUBDIVS + 1
+		for sub: int in range(step_limit):
+			var local_t: float = float(sub) / float(POLYGON_SPLINE_SUBDIVS)
+			var global_u: float = (float(seg) + local_t) / float(seg_count)
+			var interp_h: float = clampf(_catmull_rom_1d(h0, h1, h2, h3, local_t), 0.0, max_height_px)
+			if interp_h > peak_height_px:
+				peak_height_px = interp_h
+			var x_pos: float = global_u * w
+			_polygon_curve_pts[out_idx] = Vector2(x_pos, h - interp_h)
+			out_idx += 1
+
+	return peak_height_px
+
+
+func _draw_polygon_backdrop() -> void:
+	var bounds: Vector2 = _resolve_draw_bounds()
+	var w: float = bounds.x
+	var h: float = bounds.y
+	_draw_vertical_dark_gradient(w, h, POLYGON_BASE_TOP_COLOR, POLYGON_BASE_BOTTOM_COLOR)
+
+	var peak_height_px: float = _rebuild_polygon_curve_geometry(bounds)
+	if peak_height_px <= 0.75 or _audio_activity_weight <= 0.004:
+		_draw_global_note_hit_flashes(bounds)
+		return
+
+	var min_dim: float = minf(w, h)
+	var scale_unit: float = clampf(min_dim / 1080.0, 0.55, 1.35)
+	var drop_factor: float = _compute_polygon_drop_factor()
+	var glow_intensity: float = get_polygon_glow_intensity()
+	var blur_mult: float = get_polygon_blur_multiplier()
+	var body_alpha: float = get_polygon_fill_alpha()
+
+	# 1. Full-body ambient atmospheric bloom behind the spectrum (intensifies +25% on Drops)
+	var veil_strength: float = clampf((_polygon_beat_boost * 0.30) + (drop_factor * 0.70), 0.0, 1.0)
+	if veil_strength > 0.02:
+		var veil_h: float = minf(h, (peak_height_px + (160.0 * blur_mult * scale_unit)))
+		var veil_top_y: float = maxf(0.0, h - veil_h)
+		var veil_col: Color = _sample_polygon_neon_color(0.32, drop_factor)
+		var veil_alpha: float = clampf(veil_strength * (0.16 + (drop_factor * 0.05)) * _audio_activity_weight, 0.0, 0.225)
+		_quad_pts_buf[0] = Vector2(0.0, veil_top_y)
+		_quad_pts_buf[1] = Vector2(w, veil_top_y)
+		_quad_pts_buf[2] = Vector2(w, h)
+		_quad_pts_buf[3] = Vector2(0.0, h)
+		_quad_cols_buf[0] = Color(veil_col.r, veil_col.g, veil_col.b, 0.0)
+		_quad_cols_buf[1] = _quad_cols_buf[0]
+		_quad_cols_buf[2] = Color(veil_col.r, veil_col.g, veil_col.b, veil_alpha)
+		_quad_cols_buf[3] = _quad_cols_buf[2]
+		draw_polygon(_quad_pts_buf, _quad_cols_buf)
+
+	# 2. Precompute uniform, beat- and drop-reactive neon body colors (RGB strictly <= 0.92)
+	var point_count: int = _polygon_curve_pts.size()
+	var body_luma_lift: float = clampf((_polygon_beat_boost * 0.10) + (drop_factor * 0.24), 0.0, 0.32)
+	for i: int in range(point_count):
+		var u: float = float(i) / float(maxi(1, point_count - 1))
+		var dist_center: float = absf((u * 2.0) - 1.0)
+		var base_col: Color = _sample_polygon_neon_color(dist_center, drop_factor)
+		var lit_col: Color = base_col.lerp(Color(0.84, 0.92, 0.92, 1.0), body_luma_lift)
+		_polygon_body_cols[i] = Color(
+			minf(lit_col.r, POLYGON_MAX_RGB_CHANNEL),
+			minf(lit_col.g, POLYGON_MAX_RGB_CHANNEL),
+			minf(lit_col.b, POLYGON_MAX_RGB_CHANNEL),
+			1.0
+		)
+
+	# 3. Seamless full-body luminous silhouette + smooth diffused upward blur (ZERO outline strokes)
+	var blur_reach_px: float = (42.0 * blur_mult) * scale_unit
+	var outer_blur_reach_px: float = blur_reach_px * 2.15
+	var blur_alpha: float = clampf(body_alpha * lerpf(0.72, 1.05, clampf(glow_intensity / 1.25, 0.0, 1.0)), 0.0, 0.425)
+	var outer_blur_alpha: float = clampf(
+		((_polygon_beat_boost * 0.06) + (drop_factor * 0.19)) * _audio_activity_weight,
+		0.0,
+		0.225
+	)
+	var draw_outer_blur: bool = _vfx_relief_scale >= 0.75 and outer_blur_alpha > 0.004
+
+	for seg: int in range(point_count - 1):
+		var p0: Vector2 = _polygon_curve_pts[seg]
+		var p1: Vector2 = _polygon_curve_pts[seg + 1]
+		if p0.y >= h - 0.5 and p1.y >= h - 0.5:
+			continue
+		var c0: Color = _polygon_body_cols[seg]
+		var c1: Color = _polygon_body_cols[seg + 1]
+
+		# 3a. Wide atmospheric Drop/beat blur radiating upward from the entire silhouette
+		if draw_outer_blur and _polygon_blur_up_texture != null:
+			var o_top0: float = maxf(0.0, p0.y - outer_blur_reach_px)
+			var o_top1: float = maxf(0.0, p1.y - outer_blur_reach_px)
+			_quad_pts_buf[0] = Vector2(p0.x, o_top0)
+			_quad_pts_buf[1] = Vector2(p1.x, o_top1)
+			_quad_pts_buf[2] = p1
+			_quad_pts_buf[3] = p0
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, outer_blur_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, outer_blur_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_blur_up_texture)
+
+		# 3b. Soft feathered transition halo seamlessly continuing the body edge upward (no outline!)
+		if _polygon_blur_up_texture != null and blur_alpha > 0.003:
+			var b_top0: float = maxf(0.0, p0.y - blur_reach_px)
+			var b_top1: float = maxf(0.0, p1.y - blur_reach_px)
+			_quad_pts_buf[0] = Vector2(p0.x, b_top0)
+			_quad_pts_buf[1] = Vector2(p1.x, b_top1)
+			_quad_pts_buf[2] = p1
+			_quad_pts_buf[3] = p0
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, blur_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, blur_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_blur_up_texture)
+
+		# 3c. Uniform glowing neon body from curve down to bottom edge
+		if _polygon_body_texture != null and body_alpha > 0.003:
+			_quad_pts_buf[0] = p0
+			_quad_pts_buf[1] = p1
+			_quad_pts_buf[2] = Vector2(p1.x, h)
+			_quad_pts_buf[3] = Vector2(p0.x, h)
+			_quad_cols_buf[0] = Color(c0.r, c0.g, c0.b, body_alpha)
+			_quad_cols_buf[1] = Color(c1.r, c1.g, c1.b, body_alpha)
+			_quad_cols_buf[2] = _quad_cols_buf[1]
+			_quad_cols_buf[3] = _quad_cols_buf[0]
+			draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _polygon_body_texture)
+
+	_draw_global_note_hit_flashes(bounds)
+
+
+func _create_polygon_blur_up_texture() -> GradientTexture2D:
+	return _build_alpha_gradient_texture(
+		PackedFloat32Array([0.0, 0.30, 0.62, 0.86, 1.0]),
+		PackedFloat32Array([0.0, 0.10, 0.36, 0.74, 1.0]),
+		GradientTexture2D.FILL_LINEAR,
+		Vector2(0.5, 0.0),
+		Vector2(0.5, 1.0),
+		8,
+		64
+	)
+
+
+func _create_polygon_body_texture() -> GradientTexture2D:
+	return _build_alpha_gradient_texture(
+		PackedFloat32Array([0.0, 0.25, 0.62, 1.0]),
+		PackedFloat32Array([1.0, 0.88, 0.58, 0.24]),
+		GradientTexture2D.FILL_LINEAR,
+		Vector2(0.5, 0.0),
+		Vector2(0.5, 1.0),
+		8,
+		64
+	)
+
+
 func _create_aurora_vertical_texture() -> GradientTexture2D:
 	return _build_alpha_gradient_texture(
 		PackedFloat32Array([0.0, 0.28, 0.68, 0.86, 1.0]),
@@ -2036,7 +2682,7 @@ func _ensure_hit_effect_overlay() -> void:
 func _on_hit_effect_overlay_draw() -> void:
 	if _hit_effect_overlay == null:
 		return
-	if is_nebula_style_active() or is_aurora_style_active() or is_eclipse_style_active():
+	if is_nebula_style_active() or is_aurora_style_active() or is_eclipse_style_active() or is_polygon_style_active():
 		return
 	if get_global_hit_flash_energy() <= 0.004:
 		return
@@ -2067,6 +2713,22 @@ func _draw_global_note_hit_flashes(p_bounds: Vector2) -> void:
 			_draw_classic_diffused_hit_flashes(self, p_bounds)
 
 
+static func get_classic_hit_color_for_grade(p_grade: int) -> Color:
+	match p_grade:
+		HitJudge.JudgmentGrade.PERFECT:
+			return CLASSIC_GRADE_PERFECT_COLOR
+		HitJudge.JudgmentGrade.GREAT:
+			return CLASSIC_GRADE_GREAT_COLOR
+		_:
+			return CLASSIC_GRADE_GOOD_COLOR
+
+
+func get_lane_flash_grade(p_lane_idx: int) -> int:
+	if p_lane_idx >= 0 and p_lane_idx < _lane_flash_grades.size():
+		return _lane_flash_grades[p_lane_idx]
+	return HitJudge.JudgmentGrade.GREAT
+
+
 func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -> void:
 	if p_canvas == null or _hit_beam_texture == null:
 		return
@@ -2074,8 +2736,8 @@ func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2)
 	var h: float = p_bounds.y
 	var hit_zone_y: float = get_synced_judgment_line_local_y()
 	var drop_factor: float = get_hit_effect_drop_factor()
-	var up_reach: float = h * lerpf(0.58, 0.78, drop_factor)
-	var down_reach: float = h * lerpf(0.24, 0.36, drop_factor)
+	var up_reach: float = h * lerpf(0.62, 0.80, drop_factor)
+	var down_reach: float = h * lerpf(0.20, 0.30, drop_factor)
 	var top_y: float = maxf(0.0, hit_zone_y - up_reach)
 	var bottom_y: float = minf(h, hit_zone_y + down_reach)
 	var drop_bright: float = 1.0 + (drop_factor * 0.28)
@@ -2088,34 +2750,59 @@ func _draw_classic_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2)
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)
 		var lane_w: float = lane_rect.size.x
 		var cx: float = lane_rect.position.x + (lane_w * 0.5)
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var accent_col: Color = Color(0.20, 0.85, 1.0, 1.0)
-		var beam_col: Color = accent_col.lerp(
-			Color(0.55, 1.0, 0.96, 1.0),
-			clampf((perfect_boost * 0.55) + (drop_factor * 0.22), 0.0, 0.80)
+		var grade: int = get_lane_flash_grade(lane_idx)
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var grade_col: Color = get_classic_hit_color_for_grade(grade)
+		var beam_col: Color = grade_col.lerp(
+			Color(0.88, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.28 * e) + (drop_factor * 0.20), 0.0, 0.52)
 		)
 
-		# 1. Bidirectional wide diffused vertical glow (up & down from hit line, intensifying in Drops)
-		var wide_hw: float = lane_w * lerpf(0.96, 1.12, drop_factor)
+		# 1. Bidirectional contrasted vertical column (living upward toward combo sightline)
+		var wide_hw: float = lane_w * lerpf(0.76, 0.92, drop_factor)
 		var wide_alpha: float = clampf(e * 0.44 * drop_bright, 0.0, 0.54)
 		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, top_y, hit_zone_y, beam_col, 0.0, wide_alpha)
-		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, hit_zone_y, bottom_y, beam_col, wide_alpha, 0.0)
+		_draw_vertical_tapered_beam(p_canvas, cx, wide_hw, hit_zone_y, bottom_y, beam_col, wide_alpha * 0.78, 0.0)
 
-		# 2. Inner luminous soft core on stronger / PERFECT hits
-		if perfect_boost > 0.01 or drop_factor > 0.25:
-			var core_strength: float = clampf(maxf(perfect_boost, e * drop_factor * 0.72), 0.0, 1.0)
-			var core_hw: float = lane_w * lerpf(0.46, 0.56, drop_factor)
-			var core_alpha: float = clampf(core_strength * 0.36 * drop_bright, 0.0, 0.46)
-			var core_top_y: float = maxf(top_y, hit_zone_y - (up_reach * 0.78))
-			var core_bot_y: float = minf(bottom_y, hit_zone_y + (down_reach * 0.82))
-			_draw_vertical_tapered_beam(p_canvas, cx, core_hw, core_top_y, hit_zone_y, beam_col, 0.0, core_alpha)
-			_draw_vertical_tapered_beam(p_canvas, cx, core_hw, hit_zone_y, core_bot_y, beam_col, core_alpha, 0.0)
+		# 2. Defined inner ascending core (contrasted per grade so hits read clearly in upper vision)
+		var core_hw: float = lane_w * lerpf(0.38, 0.48, drop_factor)
+		var core_alpha: float = clampf(((e * 0.40) + (perfect_boost * e * 0.16)) * drop_bright, 0.0, 0.56)
+		var core_top_y: float = maxf(top_y, hit_zone_y - (up_reach * 0.84))
+		var core_bot_y: float = minf(bottom_y, hit_zone_y + (down_reach * 0.72))
+		_draw_vertical_tapered_beam(p_canvas, cx, core_hw, core_top_y, hit_zone_y, beam_col, 0.0, core_alpha)
+		_draw_vertical_tapered_beam(p_canvas, cx, core_hw, hit_zone_y, core_bot_y, beam_col, core_alpha * 0.72, 0.0)
 
-		# 3. Soft radial halo glow centered on the hit line
+		# 3. Crisp horizontal receptor bar flare directly lighting the lane segment at hit_zone_y (0 line primitives)
+		if _hit_beam_vertical_texture != null:
+			var bar_outer_hh: float = lerpf(22.0, 30.0, drop_factor)
+			var bar_outer_alpha: float = clampf(e * 0.52 * drop_bright, 0.0, 0.64)
+			_draw_horizontal_receptor_flare(
+				p_canvas,
+				lane_rect.position.x,
+				lane_rect.end.x,
+				hit_zone_y,
+				bar_outer_hh,
+				beam_col,
+				bar_outer_alpha
+			)
+			var bar_core_hh: float = lerpf(8.5, 11.5, drop_factor)
+			var bar_core_col: Color = beam_col.lerp(Color(0.95, 1.0, 1.0, 1.0), 0.55)
+			var bar_core_alpha: float = clampf((e * 0.68 + (perfect_boost * e * 0.18)) * drop_bright, 0.0, 0.86)
+			_draw_horizontal_receptor_flare(
+				p_canvas,
+				lane_rect.position.x,
+				lane_rect.end.x,
+				hit_zone_y,
+				bar_core_hh,
+				bar_core_col,
+				bar_core_alpha
+			)
+
+		# 4. Focused radial halo glow centered on the hit line
 		if _hit_radial_texture != null:
-			var halo_rx: float = lane_w * (0.78 + (perfect_boost * 0.22) + (drop_factor * 0.22))
-			var halo_ry: float = halo_rx * 0.72
-			var halo_alpha: float = clampf(((e * 0.34) + (perfect_boost * 0.18)) * drop_bright, 0.0, 0.58)
+			var halo_rx: float = lane_w * (0.60 + (perfect_boost * 0.14) + (drop_factor * 0.18))
+			var halo_ry: float = halo_rx * 0.62
+			var halo_alpha: float = clampf(((e * 0.30) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.50)
 			var halo_rect: Rect2 = Rect2(cx - halo_rx, hit_zone_y - halo_ry, halo_rx * 2.0, halo_ry * 2.0)
 			var halo_tint: Color = Color(beam_col.r, beam_col.g, beam_col.b, halo_alpha)
 			p_canvas.draw_texture_rect(_hit_radial_texture, halo_rect, false, halo_tint)
@@ -2161,7 +2848,7 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 	var hit_zone_y: float = get_synced_judgment_line_local_y()
 	var drop_factor: float = get_hit_effect_drop_factor()
 	var reach_mult: float = get_hit_effect_reach_multiplier()
-	var drop_bright: float = 1.0 + (drop_factor * 0.30)
+	var drop_bright: float = 1.0 + (drop_factor * 0.28)
 
 	# 4 diagonal directions rotated 45 deg forming an X centered on hit_zone_y
 	var diag_dirs: PackedVector2Array = get_star_arm_directions()
@@ -2173,36 +2860,39 @@ func _draw_star_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) ->
 
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)
 		var lane_w: float = lane_rect.size.x
-		var arm_len_upper: float = lane_w * 2.15 * reach_mult
-		var arm_len_lower: float = lane_w * 1.45 * reach_mult
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var base_col: Color = Color(0.22, 0.88, 1.0, 1.0)
-		var star_col: Color = base_col.lerp(
-			Color(0.70, 1.0, 0.98, 1.0),
-			clampf((perfect_boost * 0.52) + (drop_factor * 0.25), 0.0, 0.82)
+		var grade: int = get_lane_flash_grade(lane_idx)
+		var arm_len_upper: float = lane_w * STAR_UPPER_ARM_LEN_RATIO * reach_mult
+		var arm_len_lower: float = lane_w * STAR_LOWER_ARM_LEN_RATIO * reach_mult
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var grade_col: Color = get_classic_hit_color_for_grade(grade)
+		# Unified luminous flare color matching Clásico's soft destello composition
+		var beam_col: Color = grade_col.lerp(
+			Color(0.88, 1.0, 0.98, 1.0),
+			clampf((perfect_boost * 0.28 * e) + (drop_factor * 0.20), 0.0, 0.52)
 		)
 		var origin: Vector2 = Vector2(lane_rect.position.x + (lane_w * 0.5), hit_zone_y)
-		var outer_hw: float = lane_w * lerpf(0.48, 0.62, drop_factor)
-		var outer_alpha: float = clampf(e * 0.40 * drop_bright, 0.0, 0.50)
-		var core_hw: float = lane_w * lerpf(0.18, 0.25, drop_factor)
-		var core_alpha: float = clampf((e * 0.32 + perfect_boost * 0.22) * drop_bright, 0.0, 0.52)
+		var outer_hw: float = lane_w * lerpf(STAR_OUTER_HW_BASE_RATIO, STAR_OUTER_HW_DROP_RATIO, drop_factor)
+		var outer_alpha: float = clampf(e * 0.36 * drop_bright, 0.0, 0.46)
+		var core_hw: float = lane_w * lerpf(STAR_CORE_HW_BASE_RATIO, STAR_CORE_HW_DROP_RATIO, drop_factor)
+		var core_alpha: float = clampf(((e * 0.32) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.46)
 
 		for dir_idx: int in range(4):
 			var dir: Vector2 = diag_dirs[dir_idx]
 			var arm_len: float = arm_len_upper if dir.y < 0.0 else arm_len_lower
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, star_col, outer_alpha, 0.0)
-			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.72, core_hw, star_col, core_alpha, 0.0)
+			# Parallel diffused beams (same bell-curve glow composition as Clásico, zero solid wedge distortion)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len, outer_hw, beam_col, outer_alpha, 0.0, 1.0)
+			_draw_oriented_tapered_beam(p_canvas, origin, dir, arm_len * 0.78, core_hw, beam_col, core_alpha, 0.0, 1.0)
 
-		# Soft radial star core uniting all 4 diagonal arms
+		# Soft radial halo glow centered on the hit line (same unified tint & diffusion as Clásico)
 		if _hit_radial_texture != null:
-			var core_r: float = lane_w * (0.64 + (perfect_boost * 0.20) + (drop_factor * 0.26))
-			var core_alpha_rad: float = clampf(((e * 0.40) + (perfect_boost * 0.20)) * drop_bright, 0.0, 0.60)
+			var core_r: float = lane_w * (0.48 + (perfect_boost * 0.11) + (drop_factor * 0.14))
+			var core_alpha_rad: float = clampf(((e * 0.28) + (perfect_boost * e * 0.14)) * drop_bright, 0.0, 0.46)
 			var core_rect: Rect2 = Rect2(origin.x - core_r, origin.y - core_r, core_r * 2.0, core_r * 2.0)
 			p_canvas.draw_texture_rect(
 				_hit_radial_texture,
 				core_rect,
 				false,
-				Color(star_col.r, star_col.g, star_col.b, core_alpha_rad)
+				Color(beam_col.r, beam_col.g, beam_col.b, core_alpha_rad)
 			)
 
 
@@ -2218,12 +2908,15 @@ func _draw_crown_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -
 		if e <= 0.004:
 			continue
 
-		var perfect_boost: float = smoothstep(0.75, 1.0, e)
-		var base_col: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(
+		var grade: int = get_lane_flash_grade(lane_idx)
+		var grade_intensity: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else (0.88 if grade == HitJudge.JudgmentGrade.GREAT else 0.74)
+		var perfect_boost: float = 1.0 if grade == HitJudge.JudgmentGrade.PERFECT else smoothstep(0.75, 1.0, e)
+		var crown_base_tint: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(get_classic_hit_color_for_grade(grade), 0.32)
+		var base_col: Color = crown_base_tint.lerp(
 			CROWN_CORE_BRIGHT,
-			clampf((perfect_boost * 0.40) + (drop_factor * 0.24), 0.0, 0.72)
+			clampf((perfect_boost * 0.36 * e) + (drop_factor * 0.24), 0.0, 0.72)
 		)
-		var upper_col: Color = CROWN_BASE_CYAN_TURQUOISE.lerp(
+		var upper_col: Color = crown_base_tint.lerp(
 			CROWN_TOP_VIOLET_NEON,
 			clampf(0.58 + (drop_factor * 0.30), 0.0, 0.90)
 		)
@@ -2241,7 +2934,7 @@ func _draw_crown_diffused_hit_flashes(p_canvas: CanvasItem, p_bounds: Vector2) -
 			continue
 
 		# 1. Full ascending dual-pillar glow above judgment_y (alpha 0.0 at top -> peak at judgment_y)
-		var main_alpha: float = clampf(e * 0.52 * drop_bright, 0.0, CROWN_MAX_ALPHA)
+		var main_alpha: float = clampf(e * 0.52 * grade_intensity * drop_bright, 0.0, CROWN_MAX_ALPHA)
 		if upper_h > 0.5:
 			_draw_crown_m_pillar_rect(
 				p_canvas,
@@ -2321,21 +3014,48 @@ func _draw_oriented_tapered_beam(
 	p_half_width: float,
 	p_color: Color,
 	p_alpha_origin: float,
-	p_alpha_tip: float
+	p_alpha_tip: float,
+	p_tip_width_ratio: float = 1.0
 ) -> void:
 	if p_length <= 0.5 or p_half_width <= 0.5:
 		return
 	var perp: Vector2 = Vector2(-p_dir.y, p_dir.x) * p_half_width
+	var tip_perp: Vector2 = perp * clampf(p_tip_width_ratio, 0.02, 1.0)
 	var tip: Vector2 = p_origin + (p_dir * p_length)
 	_quad_pts_buf[0] = p_origin - perp
 	_quad_pts_buf[1] = p_origin + perp
-	_quad_pts_buf[2] = tip + perp
-	_quad_pts_buf[3] = tip - perp
+	_quad_pts_buf[2] = tip + tip_perp
+	_quad_pts_buf[3] = tip - tip_perp
 	_quad_cols_buf[0] = Color(p_color.r, p_color.g, p_color.b, p_alpha_origin)
 	_quad_cols_buf[1] = _quad_cols_buf[0]
 	_quad_cols_buf[2] = Color(p_color.r, p_color.g, p_color.b, p_alpha_tip)
 	_quad_cols_buf[3] = _quad_cols_buf[2]
 	p_canvas.draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _hit_beam_texture)
+
+
+func _draw_horizontal_receptor_flare(
+	p_canvas: CanvasItem,
+	p_x_left: float,
+	p_x_right: float,
+	p_center_y: float,
+	p_half_height: float,
+	p_color: Color,
+	p_alpha: float
+) -> void:
+	if p_x_right <= p_x_left + 1.0 or p_half_height <= 0.5 or p_alpha <= 0.004:
+		return
+	var y_top: float = p_center_y - p_half_height
+	var y_bot: float = p_center_y + p_half_height
+	_quad_pts_buf[0] = Vector2(p_x_left, y_top)
+	_quad_pts_buf[1] = Vector2(p_x_right, y_top)
+	_quad_pts_buf[2] = Vector2(p_x_right, y_bot)
+	_quad_pts_buf[3] = Vector2(p_x_left, y_bot)
+	var col: Color = Color(p_color.r, p_color.g, p_color.b, p_alpha)
+	_quad_cols_buf[0] = col
+	_quad_cols_buf[1] = col
+	_quad_cols_buf[2] = col
+	_quad_cols_buf[3] = col
+	p_canvas.draw_polygon(_quad_pts_buf, _quad_cols_buf, _quad_uvs_buf, _hit_beam_vertical_texture)
 
 
 func _draw_crown_m_pillar_rect(

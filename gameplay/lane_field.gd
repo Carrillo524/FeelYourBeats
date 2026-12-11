@@ -57,7 +57,7 @@ const MAX_FIREWORK_RAYS: int = 96
 const FIREWORK_RAYS_PERFECT: int = 11
 const FIREWORK_RAYS_GREAT: int = 9
 const FIREWORK_RAYS_GOOD: int = 8
-const FIREWORK_DROPLET_BASE_RADIUS_PX: float = 6.8
+const FIREWORK_DROPLET_BASE_RADIUS_PX: float = 8.0
 const FIREWORK_NEON_COLORS: Array[Color] = [
 	Color(1.0, 0.95, 0.10, 1.0),
 	Color(0.12, 1.0, 0.42, 1.0),
@@ -74,8 +74,12 @@ const MAX_FRACTURE_SHARDS: int = 84
 const FRACTURE_SHARDS_PERFECT: int = 7
 const FRACTURE_SHARDS_GREAT: int = 6
 const FRACTURE_SHARDS_GOOD: int = 5
-const FRACTURE_DURATION_SEC: float = 0.26
-const FRACTURE_GRAVITY_PX_PER_SEC2: float = 560.0
+const FRACTURE_DURATION_SEC: float = 0.52
+const FRACTURE_GRAVITY_PX_PER_SEC2: float = 3000.0
+const FRACTURE_MIN_INIT_VY_PX_PER_SEC: float = 480.0
+const FRACTURE_MAX_INIT_VY_PX_PER_SEC: float = 820.0
+const FRACTURE_BOTTOM_FADE_START_RATIO: float = 0.78
+const FRACTURE_OFFSCREEN_MARGIN_PX: float = 24.0
 
 const COLOR_PERFECT_A: Color = Color(0.35, 1.0, 0.96, 1.0)
 const COLOR_GREAT_B: Color = Color(0.25, 0.90, 1.0, 1.0)
@@ -126,7 +130,10 @@ var _rip_color: PackedColorArray = PackedColorArray()
 var _rip_variant: PackedInt32Array = PackedInt32Array()
 var _rip_lane: PackedInt32Array = PackedInt32Array()
 var _rip_lane_offset_ratio: PackedFloat32Array = PackedFloat32Array()
+var _rip_style: PackedStringArray = PackedStringArray()
 var _rip_cursor: int = 0
+var _last_touch_ripple_slot_per_lane: PackedInt32Array = PackedInt32Array([-1, -1, -1, -1])
+var _last_touch_ripple_frame_per_lane: PackedInt64Array = PackedInt64Array([-1, -1, -1, -1])
 
 # Preallocated hold absorb ring pool (0 heap allocations per frame)
 var _ring_active: PackedByteArray = PackedByteArray()
@@ -201,6 +208,10 @@ var _divider_shake_amp_px: float = 0.0
 var _divider_shake_phase: float = 0.0
 var _divider_shake_offset_x: float = 0.0
 var _divider_tier: int = 0
+var _divider_audio_audible: bool = false
+var _divider_live_bass: float = 0.0
+var _divider_live_total: float = 0.0
+var _divider_silence_hold_sec: float = 0.0
 
 
 static func resolve_speed_factor(p_speed_level: int) -> float:
@@ -323,6 +334,8 @@ func _process(p_delta: float) -> void:
 
 	if _step_vanish_effect_pools(dt):
 		needs_redraw = true
+
+	_step_divider_silence_gate(dt)
 
 	if _divider_beat_pulse > 0.002 or _divider_bass_energy > 0.002 or _divider_drop_intensity > 0.002 or _divider_shake_amp_px > 0.02:
 		_divider_beat_pulse *= exp(-DIVIDER_GLOW_DECAY_RATE * dt)
@@ -497,8 +510,9 @@ func _draw_touch_ripples() -> void:
 		var duration: float = maxf(0.01, _rip_duration[i])
 		var base_color: Color = _rip_color[i]
 		var variant: int = _rip_variant[i]
+		var style: String = _rip_style[i] if i < _rip_style.size() and not _rip_style[i].is_empty() else _touch_effect_style
 		var t: float = clampf(age / duration, 0.0, 1.0)
-		_touch_renderer.draw_touch_effect(self, pos, t, _touch_effect_style, base_color, variant)
+		_touch_renderer.draw_touch_effect(self, pos, t, style, base_color, variant)
 
 
 func _draw_hit_particles() -> void:
@@ -995,6 +1009,42 @@ static func compute_zoom_fade_scale(p_progress: float) -> float:
 	return lerpf(1.0, ZOOM_FADE_MAX_SCALE, eased)
 
 
+func get_active_vanish_counts() -> Dictionary:
+	var fw: int = 0
+	for i: int in range(_fw_active.size()):
+		if _fw_active[i] != 0:
+			fw += 1
+	var zf: int = 0
+	for j: int in range(_zf_active.size()):
+		if _zf_active[j] != 0:
+			zf += 1
+	var fr: int = 0
+	for k: int in range(_fr_active.size()):
+		if _fr_active[k] != 0:
+			fr += 1
+	return {
+		"firework": fw,
+		"zoom_fade": zf,
+		"fracture": fr,
+		"ripple": get_active_ripple_count(),
+	}
+
+
+static func compute_fracture_edge_fade(
+	p_pos_y: float,
+	p_hit_line_y: float,
+	p_bottom_y: float,
+	p_time_t: float
+) -> float:
+	var fall_span: float = maxf(80.0, p_bottom_y - p_hit_line_y)
+	var y_norm: float = clampf((p_pos_y - p_hit_line_y) / fall_span, 0.0, 1.0)
+	var body_t: float = clampf(y_norm / maxf(0.01, FRACTURE_BOTTOM_FADE_START_RATIO), 0.0, 1.0)
+	var body_alpha: float = lerpf(0.92, 0.82, body_t)
+	var edge_fade: float = 1.0 - smoothstep(FRACTURE_BOTTOM_FADE_START_RATIO, 1.0, y_norm)
+	var time_safety_fade: float = 1.0 - smoothstep(0.86, 1.0, clampf(p_time_t, 0.0, 1.0))
+	return clampf(body_alpha * edge_fade * time_safety_fade, 0.0, 1.0)
+
+
 func get_hold_contact_halo_texture() -> GradientTexture2D:
 	return _hold_contact_halo_texture
 
@@ -1029,6 +1079,18 @@ func get_divider_shake_offset_x() -> float:
 
 func get_divider_shake_amplitude_px() -> float:
 	return _divider_shake_amp_px
+
+
+func get_divider_beat_pulse() -> float:
+	return _divider_beat_pulse
+
+
+func get_divider_drop_intensity() -> float:
+	return _divider_drop_intensity
+
+
+func is_divider_audio_audible() -> bool:
+	return _is_divider_audio_audible()
 
 
 func get_divider_glow_boost() -> float:
@@ -1078,6 +1140,10 @@ func _connect_dependencies() -> void:
 	if audio_analyzer != null:
 		if not audio_analyzer.spectrum_updated.is_connected(_on_spectrum_updated):
 			audio_analyzer.spectrum_updated.connect(_on_spectrum_updated)
+		if not audio_analyzer.audio_presence_changed.is_connected(_on_audio_presence_changed):
+			audio_analyzer.audio_presence_changed.connect(_on_audio_presence_changed)
+		if audio_analyzer.live_monitoring_enabled:
+			_divider_audio_audible = audio_analyzer.is_audio_present()
 
 	if input_adapter != null:
 		if not input_adapter.touch_ripple_triggered.is_connected(_on_touch_ripple_triggered):
@@ -1102,8 +1168,66 @@ func _connect_dependencies() -> void:
 			input_adapter.lane_input_released.connect(hit_judge.on_lane_released)
 
 
+func _on_audio_presence_changed(p_is_audible: bool) -> void:
+	_divider_audio_audible = p_is_audible
+	if not _divider_audio_audible:
+		_divider_silence_hold_sec = 0.0
+
+
+func _is_divider_audio_audible() -> bool:
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		return audio_analyzer.is_audio_present()
+	return _divider_audio_audible
+
+
+func _step_divider_silence_gate(p_dt: float) -> void:
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_divider_audio_audible = audio_analyzer.is_audio_present()
+		_divider_live_bass = audio_analyzer.get_live_bass_energy()
+		_divider_live_total = audio_analyzer.get_live_total_energy()
+		return
+
+	if (
+		_divider_live_total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or _divider_live_bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		_divider_audio_audible = true
+		_divider_silence_hold_sec = 0.0
+	elif _divider_audio_audible:
+		if (
+			_divider_live_total < AudioAnalyzer.SILENCE_CLOSE_TOTAL_THRESHOLD
+			and _divider_live_bass < AudioAnalyzer.SILENCE_CLOSE_BASS_THRESHOLD
+		):
+			_divider_silence_hold_sec += p_dt
+			var is_digital_silence: bool = (
+				_divider_live_total <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+				and _divider_live_bass <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+			)
+			var required_hold: float = (
+				AudioAnalyzer.SILENCE_FAST_CLOSE_HOLD_SEC
+				if is_digital_silence
+				else AudioAnalyzer.SILENCE_CLOSE_HOLD_SEC
+			)
+			if _divider_silence_hold_sec >= required_hold:
+				_divider_audio_audible = false
+		else:
+			_divider_silence_hold_sec = 0.0
+
+
 func _on_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
-	var strength: float = clampf(0.45 + (_divider_bass_energy * 0.35) + (0.25 if _divider_tier >= 2 else 0.0), 0.40, 1.0)
+	if not _is_divider_audio_audible():
+		return
+	var live_bass: float = maxf(_divider_bass_energy, _divider_live_bass)
+	var live_drive: float = maxf(live_bass, _divider_live_total * 0.70)
+	if live_drive < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+	var strength: float = clampf(
+		(live_bass * 0.75) + (_divider_live_total * 0.25) + (0.15 if _divider_tier >= 2 else 0.0),
+		0.0,
+		1.0
+	)
+	if strength < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
 	_trigger_divider_beat_shake(strength)
 
 
@@ -1111,7 +1235,9 @@ func _on_intensity_changed(p_block: IntensityBlock) -> void:
 	if p_block == null:
 		return
 	_divider_tier = clampi(p_block.tier, IntensityBlock.MIN_TIER, IntensityBlock.MAX_TIER)
-	if _divider_tier >= 2:
+	if not _is_divider_audio_audible():
+		return
+	if _divider_tier >= 2 and maxf(_divider_bass_energy, _divider_live_total) >= 0.20:
 		_divider_drop_intensity = maxf(_divider_drop_intensity, clampf(p_block.energy, 0.65, 1.0))
 		_trigger_divider_beat_shake(0.95)
 
@@ -1126,6 +1252,21 @@ func _on_spectrum_updated(
 	var total: float = clampf(p_total_energy, 0.0, 1.0)
 	var bass_jump: float = bass - _divider_prev_bass
 	_divider_prev_bass = bass
+	_divider_live_bass = bass
+	_divider_live_total = total
+
+	if (
+		total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		_divider_audio_audible = true
+		_divider_silence_hold_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_divider_audio_audible = audio_analyzer.is_audio_present()
+
+	if not _is_divider_audio_audible():
+		return
+
 	_divider_bass_energy = maxf(_divider_bass_energy, bass)
 
 	var is_drop: bool = (bass >= 0.72 and total >= 0.72) or (_divider_tier >= 2 and bass >= 0.55)
@@ -1199,6 +1340,8 @@ func _on_hold_state_changed(p_lane: int, p_is_holding: bool) -> void:
 func _on_note_judged(p_lane: int, p_grade: int, _p_error_ms: float, _p_combo: int) -> void:
 	if p_lane < 0 or p_lane >= _get_active_lane_count():
 		return
+	if p_grade != HitJudge.JudgmentGrade.MISS:
+		_cancel_same_frame_touch_ripple_for_lane(p_lane)
 	if p_lane < _lane_pending_hold_completion.size() and _lane_pending_hold_completion[p_lane]:
 		_lane_pending_hold_completion[p_lane] = false
 		if p_grade != HitJudge.JudgmentGrade.MISS:
@@ -1258,7 +1401,26 @@ func _create_hold_contact_halo_texture() -> GradientTexture2D:
 	return tex
 
 
-func _spawn_touch_ripple(p_pos: Vector2, p_color: Color, p_lane: int = -1) -> void:
+func _cancel_same_frame_touch_ripple_for_lane(p_lane: int) -> void:
+	if p_lane < 0 or p_lane >= _last_touch_ripple_slot_per_lane.size():
+		return
+	var slot: int = _last_touch_ripple_slot_per_lane[p_lane]
+	var spawned_frame: int = _last_touch_ripple_frame_per_lane[p_lane]
+	_last_touch_ripple_slot_per_lane[p_lane] = -1
+	_last_touch_ripple_frame_per_lane[p_lane] = -1
+	if slot < 0 or slot >= _rip_active.size():
+		return
+	if spawned_frame == Engine.get_process_frames() and _rip_age[slot] <= 0.0001:
+		_rip_active[slot] = 0
+
+
+func _spawn_touch_ripple(
+	p_pos: Vector2,
+	p_color: Color,
+	p_lane: int = -1,
+	p_style_override: String = "",
+	p_track_for_hit_suppression: bool = true
+) -> void:
 	if _rip_active.size() != MAX_ACTIVE_RIPPLES:
 		return
 	var lane_count: int = _get_active_lane_count()
@@ -1268,19 +1430,35 @@ func _spawn_touch_ripple(p_pos: Vector2, p_color: Color, p_lane: int = -1) -> vo
 		resolved_lane = clampi(int(floor(p_pos.x / safe_lane_w)), 0, lane_count - 1)
 	var lane_cx: float = (float(resolved_lane) + 0.5) * safe_lane_w
 	var offset_ratio_x: float = clampf((p_pos.x - lane_cx) / safe_lane_w, -0.5, 0.5)
+	var style: String = p_style_override if not p_style_override.is_empty() else _touch_effect_style
 
 	_fx_seed_counter += 1
 	var slot: int = _rip_cursor
 	_rip_cursor = (_rip_cursor + 1) % MAX_ACTIVE_RIPPLES
 	_rip_active[slot] = 1
 	_rip_age[slot] = 0.0
-	_rip_duration[slot] = TouchEffectRenderer.get_duration_for_style(_touch_effect_style)
+	_rip_duration[slot] = TouchEffectRenderer.get_duration_for_style(style)
 	_rip_pos[slot] = p_pos
 	_rip_color[slot] = p_color
 	_rip_variant[slot] = posmod((_fx_seed_counter * 7) + int(p_pos.x), TouchEffectRenderer.NOTE_VARIANT_COUNT)
 	_rip_lane[slot] = resolved_lane
 	_rip_lane_offset_ratio[slot] = offset_ratio_x
+	if slot < _rip_style.size():
+		_rip_style[slot] = style
+	if p_track_for_hit_suppression and resolved_lane >= 0 and resolved_lane < _last_touch_ripple_slot_per_lane.size():
+		_last_touch_ripple_slot_per_lane[resolved_lane] = slot
+		_last_touch_ripple_frame_per_lane[resolved_lane] = Engine.get_process_frames()
 	queue_redraw()
+
+
+func _resolve_impact_grade_color(p_grade: int) -> Color:
+	match p_grade:
+		HitJudge.JudgmentGrade.PERFECT:
+			return COLOR_PERFECT_A
+		HitJudge.JudgmentGrade.GREAT:
+			return COLOR_GREAT_B
+		_:
+			return COLOR_GOOD_A
 
 
 func _spawn_judgment_particles(p_lane: int, p_grade: int) -> void:
@@ -1292,6 +1470,15 @@ func _spawn_judgment_particles(p_lane: int, p_grade: int) -> void:
 			_spawn_zoom_fade_ghost(p_lane, p_grade)
 		GameplayEffectsConfig.VANISH_FRACTURE:
 			_spawn_fracture_shards(p_lane, p_grade)
+		GameplayEffectsConfig.VANISH_WAVE, GameplayEffectsConfig.VANISH_DOUBLE_DIAMOND, GameplayEffectsConfig.VANISH_MUSICAL_NOTE:
+			var impact_pos: Vector2 = Vector2((float(p_lane) + 0.5) * _lane_width, _hit_line_y)
+			_spawn_touch_ripple(
+				impact_pos,
+				_resolve_impact_grade_color(p_grade),
+				p_lane,
+				_vanish_effect_style,
+				false
+			)
 		_:
 			_spawn_firework_rays(p_lane, p_grade)
 
@@ -1369,6 +1556,7 @@ func _init_vanish_effect_pools() -> void:
 	_rip_variant.resize(MAX_ACTIVE_RIPPLES)
 	_rip_lane.resize(MAX_ACTIVE_RIPPLES)
 	_rip_lane_offset_ratio.resize(MAX_ACTIVE_RIPPLES)
+	_rip_style.resize(MAX_ACTIVE_RIPPLES)
 	for r_i: int in range(MAX_ACTIVE_RIPPLES):
 		_rip_active[r_i] = 0
 		_rip_age[r_i] = 0.0
@@ -1378,6 +1566,7 @@ func _init_vanish_effect_pools() -> void:
 		_rip_variant[r_i] = 0
 		_rip_lane[r_i] = 0
 		_rip_lane_offset_ratio[r_i] = 0.0
+		_rip_style[r_i] = _touch_effect_style
 
 	_ring_active.resize(MAX_HOLD_ABSORB_RINGS)
 	_ring_age.resize(MAX_HOLD_ABSORB_RINGS)
@@ -1431,6 +1620,9 @@ func _clear_vanish_effect_pools() -> void:
 	_rip_cursor = 0
 	_ring_cursor = 0
 	_part_cursor = 0
+	for l_i: int in range(_last_touch_ripple_slot_per_lane.size()):
+		_last_touch_ripple_slot_per_lane[l_i] = -1
+		_last_touch_ripple_frame_per_lane[l_i] = -1
 
 
 func _step_vanish_effect_pools(p_dt: float) -> bool:
@@ -1456,6 +1648,7 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 			_zf_age[j] = next_age
 		any_active = true
 
+	var field_bottom: float = size.y if size.y > 1.0 else DEFAULT_PLAY_HEIGHT
 	for k: int in range(_fr_active.size()):
 		if _fr_active[k] == 0:
 			continue
@@ -1467,8 +1660,11 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 			var vel: Vector2 = _fr_vel[k]
 			vel.y += FRACTURE_GRAVITY_PX_PER_SEC2 * p_dt
 			_fr_vel[k] = vel
-			_fr_pos[k] = _fr_pos[k] + (vel * p_dt)
+			var next_pos: Vector2 = _fr_pos[k] + (vel * p_dt)
+			_fr_pos[k] = next_pos
 			_fr_angle[k] = _fr_angle[k] + (_fr_ang_vel[k] * p_dt)
+			if next_pos.y > field_bottom + FRACTURE_OFFSCREEN_MARGIN_PX:
+				_fr_active[k] = 0
 		any_active = true
 
 	return any_active
@@ -1476,25 +1672,25 @@ func _step_vanish_effect_pools(p_dt: float) -> bool:
 
 func _spawn_firework_rays(p_lane: int, p_grade: int) -> void:
 	var ray_count: int = FIREWORK_RAYS_GOOD
-	var max_dist_base: float = 82.0
-	var ray_len_base: float = 22.0
-	var dur_sec: float = 0.26
+	var max_dist_base: float = 118.0
+	var ray_len_base: float = 28.0
+	var dur_sec: float = 0.28
 	match p_grade:
 		HitJudge.JudgmentGrade.PERFECT:
 			ray_count = FIREWORK_RAYS_PERFECT
-			max_dist_base = 122.0
-			ray_len_base = 34.0
-			dur_sec = 0.34
+			max_dist_base = 170.0
+			ray_len_base = 44.0
+			dur_sec = 0.36
 		HitJudge.JudgmentGrade.GREAT:
 			ray_count = FIREWORK_RAYS_GREAT
-			max_dist_base = 100.0
-			ray_len_base = 28.0
-			dur_sec = 0.30
+			max_dist_base = 144.0
+			ray_len_base = 36.0
+			dur_sec = 0.32
 		HitJudge.JudgmentGrade.GOOD:
 			ray_count = FIREWORK_RAYS_GOOD
-			max_dist_base = 82.0
-			ray_len_base = 22.0
-			dur_sec = 0.26
+			max_dist_base = 118.0
+			ray_len_base = 28.0
+			dur_sec = 0.28
 		_:
 			return
 
@@ -1598,17 +1794,21 @@ func _spawn_fracture_shards(p_lane: int, p_grade: int) -> void:
 		local_poly[3] = Vector2(prev_bot_x - cx, bot_y_l - cy)
 
 		var norm_x: float = clampf(cx / maxf(1.0, half_w), -1.0, 1.0)
-		var vx: float = (norm_x * 135.0) + (_pseudo_rand_signed(_fx_seed_counter * 53) * 48.0)
-		var vy: float = lerpf(150.0, 310.0, 0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 61))
+		var vx: float = (norm_x * 185.0) + (_pseudo_rand_signed(_fx_seed_counter * 53) * 68.0)
+		var vy: float = lerpf(
+			FRACTURE_MIN_INIT_VY_PX_PER_SEC,
+			FRACTURE_MAX_INIT_VY_PX_PER_SEC,
+			0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 61)
+		)
 
 		_fr_active[slot] = 1
 		_fr_age[slot] = 0.0
-		_fr_duration[slot] = FRACTURE_DURATION_SEC * (0.90 + (0.18 * (0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 71))))
+		_fr_duration[slot] = FRACTURE_DURATION_SEC * (0.92 + (0.14 * (0.5 + 0.5 * _pseudo_rand_signed(_fx_seed_counter * 71))))
 		_fr_pos[slot] = origin + Vector2(cx, cy + 4.0)
 		_fr_vel[slot] = Vector2(vx, vy)
 		_fr_angle[slot] = 0.0
-		_fr_ang_vel[slot] = _pseudo_rand_signed(_fx_seed_counter * 79) * 5.2
-		_fr_color[slot] = tint.lerp(Color(0.84, 0.99, 1.0, 1.0), 0.28 if (i % 2) == 0 else 0.0)
+		_fr_ang_vel[slot] = _pseudo_rand_signed(_fx_seed_counter * 79) * 9.5
+		_fr_color[slot] = tint.lerp(Color(0.90, 1.0, 1.0, 1.0), 0.38 if (i % 2) == 0 else 0.10)
 		_fr_lane[slot] = clampi(p_lane, 0, _get_active_lane_count() - 1)
 
 		prev_top_x = next_top_x
@@ -1688,14 +1888,17 @@ func _draw_vanish_effects() -> void:
 			true
 		)
 
-	# 3. Fracture polygonal shards (zero allocations via reused _fr_world_poly_buf)
+	# 3. Fracture polygonal shards falling rapidly with bottom-edge fade (0 allocations via _fr_world_poly_buf)
+	var field_bottom: float = size.y if size.y > 1.0 else DEFAULT_PLAY_HEIGHT
 	for k: int in range(_fr_active.size()):
 		if _fr_active[k] == 0:
 			continue
 		var dur: float = maxf(0.01, _fr_duration[k])
 		var t: float = clampf(_fr_age[k] / dur, 0.0, 1.0)
-		var fade: float = (1.0 - t) * (1.0 - (t * 0.35))
 		var pos: Vector2 = _fr_pos[k]
+		var shard_alpha: float = compute_fracture_edge_fade(pos.y, _hit_line_y, field_bottom, t)
+		if shard_alpha <= 0.004:
+			continue
 		var cos_a: float = cos(_fr_angle[k])
 		var sin_a: float = sin(_fr_angle[k])
 		var local_poly: PackedVector2Array = _fr_local_polys[k]
@@ -1708,7 +1911,7 @@ func _draw_vanish_effects() -> void:
 		var col: Color = _fr_color[k]
 		draw_colored_polygon(
 			_fr_world_poly_buf,
-			Color(col.r, col.g, col.b, fade * 0.90)
+			Color(col.r, col.g, col.b, shard_alpha)
 		)
 
 

@@ -11,12 +11,12 @@ config_version=5
 [application]
 
 config/name="FeelYourBeats (FyB)"
-config/version="1.1.2"
+config/version="1.2.0"
 run/main_scene="res://ui/main_menu.tscn"
 config/auto_accept_quit=false
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="uid://b06gsyb3dk40g"
+config/icon="uid://br2oevs5pws3b"
 
 [autoload]
 
@@ -26,13 +26,16 @@ GlobalUiSfx="*res://ui/ui_sfx_player.gd"
 
 window/size/viewport_width=1080
 window/size/viewport_height=1920
-window/size/resizable=true
 window/size/window_width_override=450
 window/size/window_height_override=800
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
 window/size/edge_to_edge=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/fyb_audio_decoder/plugin.cfg")
 
 [rendering]
 

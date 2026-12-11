@@ -283,8 +283,11 @@ func _handle_app_backgrounded() -> void:
 		if safe_hud != null:
 			if not pause_open or countdown_active:
 				safe_hud.open_pause_menu()
-		elif dsp_clock != null:
-			dsp_clock.pause()
+		else:
+			if input_adapter != null:
+				input_adapter.set_input_enabled(false)
+			if dsp_clock != null:
+				dsp_clock.pause()
 
 		if dsp_clock != null and dsp_clock.audio_player != null and dsp_clock.audio_player.playing:
 			dsp_clock.audio_player.stream_paused = true
@@ -445,6 +448,7 @@ func start_chart_session(p_chart: ChartData) -> bool:
 
 	if input_adapter != null:
 		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(true)
 
 	if dsp_clock != null:
 		if not dsp_clock.load_chart(p_chart):
@@ -799,7 +803,7 @@ func _on_danger_overflowed() -> void:
 	if dsp_clock != null:
 		dsp_clock.stop()
 	if input_adapter != null:
-		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(false)
 	_present_results(true)
 
 
@@ -863,7 +867,7 @@ func _on_main_menu_requested() -> void:
 	if audio_analyzer != null:
 		audio_analyzer.set_live_monitoring(false)
 	if input_adapter != null:
-		input_adapter.reset_input_state()
+		input_adapter.set_input_enabled(false)
 	clear_pending_session()
 	MainMenu.open_directly_to_selector = true
 

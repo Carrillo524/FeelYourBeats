@@ -102,6 +102,11 @@ var _current_shooting_star_speed_mult: float = 1.0
 var _current_shooting_star_length_mult: float = 1.0
 var _current_shooting_star_brightness_mult: float = 1.0
 var _audio_active: bool = true
+var _live_audio_audible: bool = false
+var _live_audio_activity: float = 0.0
+var _live_bass_energy: float = 0.0
+var _live_total_energy: float = 0.0
+var _silence_hold_timer_sec: float = 0.0
 var _beat_trigger_count: int = 0
 var _shooting_star_lane_cursor: int = 0
 var _needs_clear_draw: bool = false
@@ -207,6 +212,70 @@ func connect_dependencies() -> void:
 	if audio_analyzer != null:
 		if not audio_analyzer.spectrum_updated.is_connected(_on_spectrum_updated):
 			audio_analyzer.spectrum_updated.connect(_on_spectrum_updated)
+		if not audio_analyzer.audio_presence_changed.is_connected(_on_audio_presence_changed):
+			audio_analyzer.audio_presence_changed.connect(_on_audio_presence_changed)
+		if audio_analyzer.live_monitoring_enabled:
+			_live_audio_audible = audio_analyzer.is_audio_present()
+
+
+func _on_audio_presence_changed(p_is_audible: bool) -> void:
+	_live_audio_audible = p_is_audible and _audio_active
+	if not _live_audio_audible:
+		_silence_hold_timer_sec = 0.0
+
+
+func is_live_audio_audible() -> bool:
+	return _is_live_audio_audible()
+
+
+func _is_live_audio_audible() -> bool:
+	if not _audio_active:
+		return false
+	if audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		return audio_analyzer.is_audio_present()
+	return _live_audio_audible
+
+
+func _step_silence_gate(p_dt: float) -> void:
+	if not _audio_active:
+		_live_audio_audible = false
+		_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_live_audio_audible = audio_analyzer.is_audio_present()
+		_live_bass_energy = audio_analyzer.get_live_bass_energy()
+		_live_total_energy = audio_analyzer.get_live_total_energy()
+	else:
+		if (
+			_live_total_energy >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+			or _live_bass_energy >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+		):
+			_live_audio_audible = true
+			_silence_hold_timer_sec = 0.0
+		elif _live_audio_audible:
+			if (
+				_live_total_energy < AudioAnalyzer.SILENCE_CLOSE_TOTAL_THRESHOLD
+				and _live_bass_energy < AudioAnalyzer.SILENCE_CLOSE_BASS_THRESHOLD
+			):
+				_silence_hold_timer_sec += p_dt
+				var is_digital_silence: bool = (
+					_live_total_energy <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+					and _live_bass_energy <= AudioAnalyzer.SILENCE_FAST_ZERO_EPSILON
+				)
+				var required_hold: float = (
+					AudioAnalyzer.SILENCE_FAST_CLOSE_HOLD_SEC
+					if is_digital_silence
+					else AudioAnalyzer.SILENCE_CLOSE_HOLD_SEC
+				)
+				if _silence_hold_timer_sec >= required_hold:
+					_live_audio_audible = false
+			else:
+				_silence_hold_timer_sec = 0.0
+
+	var target_act: float = 1.0 if _live_audio_audible else 0.0
+	var rate: float = 14.0 if target_act > _live_audio_activity else 6.5
+	_live_audio_activity = lerpf(_live_audio_activity, target_act, 1.0 - exp(-rate * p_dt))
+	if target_act <= 0.0 and _live_audio_activity < 0.002:
+		_live_audio_activity = 0.0
 
 
 func apply_config(p_config: ReactiveParticlesConfig) -> void:
@@ -224,6 +293,11 @@ func get_config_snapshot() -> ReactiveParticlesConfig:
 func set_audio_active(p_active: bool) -> void:
 	_audio_active = p_active
 	if not _audio_active:
+		_live_audio_audible = false
+		_live_audio_activity = 0.0
+		_live_bass_energy = 0.0
+		_live_total_energy = 0.0
+		_silence_hold_timer_sec = 0.0
 		_target_audio_energy = 0.0
 		_sustained_energy_target = 0.0
 		_drop_tier_level = 0.0
@@ -412,7 +486,13 @@ func trigger_beat_impulse(p_strength: float = 0.85) -> void:
 
 
 func inject_audio_energy(p_energy: float) -> void:
-	_target_audio_energy = clampf(p_energy, 0.0, 1.0)
+	var clamped: float = clampf(p_energy, 0.0, 1.0)
+	_target_audio_energy = clamped
+	_live_bass_energy = clamped
+	_live_total_energy = clamped
+	if _audio_active and clamped >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD:
+		_live_audio_audible = true
+		_silence_hold_timer_sec = 0.0
 
 
 func _process(p_delta: float) -> void:
@@ -422,12 +502,14 @@ func _process(p_delta: float) -> void:
 func step_simulation(p_delta: float) -> void:
 	var dt: float = clampf(p_delta, 0.0, 0.1)
 	_elapsed_time += dt
+	_step_silence_gate(dt)
 
 	_beat_impulse *= exp(-BEAT_DECAY_RATE * dt)
 	if _beat_impulse < BEAT_EPSILON:
 		_beat_impulse = 0.0
 
-	var energy_target: float = _target_audio_energy if _audio_active else 0.0
+	var audible_now: bool = _audio_active and _live_audio_audible
+	var energy_target: float = _target_audio_energy if audible_now else 0.0
 	_smoothed_audio_energy = lerpf(
 		_smoothed_audio_energy,
 		energy_target,
@@ -437,7 +519,8 @@ func step_simulation(p_delta: float) -> void:
 		_smoothed_audio_energy = 0.0
 	_target_audio_energy = maxf(0.0, _target_audio_energy - (AUDIO_TARGET_DECAY_SPEED * dt))
 
-	var sustained_goal: float = maxf(_sustained_energy_target, _drop_tier_level) if _audio_active else 0.0
+	var effective_drop_tier: float = _drop_tier_level * _live_audio_activity
+	var sustained_goal: float = maxf(_sustained_energy_target, effective_drop_tier) if audible_now else 0.0
 	if sustained_goal > _sustained_energy_drive:
 		_sustained_energy_drive = lerpf(
 			_sustained_energy_drive,
@@ -445,7 +528,8 @@ func step_simulation(p_delta: float) -> void:
 			clampf(SUSTAINED_ATTACK_SPEED * dt, 0.0, 1.0)
 		)
 	else:
-		_sustained_energy_drive = maxf(sustained_goal, _sustained_energy_drive * exp(-SUSTAINED_DECAY_RATE * dt))
+		var decay_rate: float = SUSTAINED_DECAY_RATE if audible_now else maxf(SUSTAINED_DECAY_RATE, 5.0)
+		_sustained_energy_drive = maxf(sustained_goal, _sustained_energy_drive * exp(-decay_rate * dt))
 	if _sustained_energy_drive < BEAT_EPSILON and sustained_goal <= 0.0:
 		_sustained_energy_drive = 0.0
 	_sustained_energy_target = maxf(0.0, _sustained_energy_target - (1.8 * dt))
@@ -1125,7 +1209,12 @@ func _resolve_bounds() -> Vector2:
 
 
 func _on_dsp_beat_pulsed(_p_beat_index: int, _p_beat_time_sec: float) -> void:
-	trigger_beat_impulse(0.82)
+	if not _is_live_audio_audible():
+		return
+	var live_strength: float = clampf((_live_bass_energy * 0.72) + (_live_total_energy * 0.28), 0.0, 1.0)
+	if live_strength < AudioAnalyzer.BEAT_MIN_LIVE_ENERGY:
+		return
+	trigger_beat_impulse(live_strength)
 
 
 func _on_dsp_intensity_changed(p_block: IntensityBlock) -> void:
@@ -1133,6 +1222,9 @@ func _on_dsp_intensity_changed(p_block: IntensityBlock) -> void:
 		return
 	var energy: float = clampf(p_block.energy, 0.0, 1.0)
 	_drop_tier_level = 1.0 if p_block.tier >= 3 else (0.72 if p_block.tier >= 2 else 0.0)
+	if not _is_live_audio_audible():
+		_recompute_drive_metrics()
+		return
 	_sustained_energy_target = maxf(energy * 0.65, _drop_tier_level)
 	if p_block.tier >= 2:
 		_sustained_energy_drive = maxf(_sustained_energy_drive, _drop_tier_level)
@@ -1141,6 +1233,8 @@ func _on_dsp_intensity_changed(p_block: IntensityBlock) -> void:
 
 
 func _on_bass_kick_pulsed(p_strength: float) -> void:
+	if not _is_live_audio_audible():
+		return
 	trigger_beat_impulse(p_strength)
 
 
@@ -1154,6 +1248,20 @@ func _on_spectrum_updated(
 		return
 	var clamped_bass: float = clampf(p_bass_energy, 0.0, 1.0)
 	var clamped_total: float = clampf(p_total_energy, 0.0, 1.0)
+	_live_bass_energy = clamped_bass
+	_live_total_energy = clamped_total
+	if (
+		clamped_total >= AudioAnalyzer.SILENCE_OPEN_TOTAL_THRESHOLD
+		or clamped_bass >= AudioAnalyzer.SILENCE_OPEN_BASS_THRESHOLD
+	):
+		_live_audio_audible = true
+		_silence_hold_timer_sec = 0.0
+	elif audio_analyzer != null and audio_analyzer.live_monitoring_enabled:
+		_live_audio_audible = audio_analyzer.is_audio_present()
+
+	if not _is_live_audio_audible():
+		return
+
 	var combined: float = clampf((clamped_bass * 0.65) + (clamped_total * 0.35), 0.0, 1.0)
 	_target_audio_energy = maxf(_target_audio_energy * 0.65, combined)
 	if combined >= 0.62:
