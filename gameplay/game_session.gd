@@ -172,10 +172,7 @@ func _sync_all_effect_controllers_to_lane_field() -> void:
 func _process(p_delta: float) -> void:
 	if dsp_clock == null or not dsp_clock.is_playing():
 		return
-	var target_audio_time: float = _sample_real_audio_clock_sec()
-	step_smooth_song_time_for_test(p_delta, target_audio_time)
-	if lane_field != null:
-		lane_field.set_smooth_visual_time(smooth_song_time)
+	smooth_song_time = dsp_clock.get_visual_time_sec()
 	step_adaptive_vfx_monitor(p_delta, float(Engine.get_frames_per_second()))
 
 
@@ -203,6 +200,9 @@ func step_adaptive_vfx_monitor(p_delta: float, p_fps: float) -> float:
 			_apply_vfx_relief_scale(vfx_relief_scale)
 	elif p_fps >= ADAPTIVE_VFX_LOW_FPS_THRESHOLD:
 		_adaptive_vfx_low_fps_accum_sec = maxf(0.0, _adaptive_vfx_low_fps_accum_sec - (dt * 2.0))
+		if vfx_relief_scale < 1.0 and p_fps >= 58.0 and _adaptive_vfx_low_fps_accum_sec <= 0.0:
+			vfx_relief_scale = 1.0
+			_apply_vfx_relief_scale(vfx_relief_scale)
 	return vfx_relief_scale
 
 
@@ -217,55 +217,34 @@ func _apply_vfx_relief_scale(p_scale: float) -> void:
 
 
 func get_smooth_song_time() -> float:
+	if dsp_clock != null:
+		return dsp_clock.get_visual_time_sec()
 	return smooth_song_time
 
 
 func reset_smooth_song_time(p_time_sec: float = 0.0) -> void:
 	smooth_song_time = p_time_sec
 	_smooth_song_time_initialized = true
-	if lane_field != null:
-		lane_field.set_smooth_visual_time(smooth_song_time)
 
 
 func step_smooth_song_time_for_test(p_delta: float, p_target_audio_time_sec: float) -> float:
+	if dsp_clock != null:
+		smooth_song_time = dsp_clock.step_visual_clock_for_test(p_delta, p_target_audio_time_sec)
+		return smooth_song_time
 	var dt: float = clampf(p_delta, 0.0, SMOOTH_CLOCK_MAX_DELTA_SEC)
 	if not _smooth_song_time_initialized:
 		smooth_song_time = p_target_audio_time_sec
 		_smooth_song_time_initialized = true
 		return smooth_song_time
-
 	var prev_time: float = smooth_song_time
 	var predicted_time: float = prev_time + dt
-	var drift_sec: float = p_target_audio_time_sec - predicted_time
-	var abs_drift_sec: float = absf(drift_sec)
-
-	if abs_drift_sec > SMOOTH_CLOCK_SNAP_THRESHOLD_SEC:
+	var abs_drift_sec: float = absf(p_target_audio_time_sec - predicted_time)
+	if abs_drift_sec >= DSPClock.VISUAL_SNAP_THRESHOLD_SEC:
 		smooth_song_time = p_target_audio_time_sec
-	elif abs_drift_sec < SMOOTH_CLOCK_DEADZONE_SEC:
-		smooth_song_time = predicted_time
 	else:
-		var corr_alpha: float = clampf(
-			dt * SMOOTH_CLOCK_DRIFT_CORRECTION_RATE,
-			0.0,
-			SMOOTH_CLOCK_MAX_CORRECTION_ALPHA
-		)
-		smooth_song_time = maxf(prev_time, lerpf(predicted_time, p_target_audio_time_sec, corr_alpha))
+		var rate: float = DSPClock.VISUAL_SOFT_CORRECTION_RATE if abs_drift_sec <= DSPClock.VISUAL_PHASE_LOCK_TOLERANCE_SEC else DSPClock.VISUAL_HARD_CORRECTION_RATE
+		smooth_song_time = maxf(prev_time, lerpf(predicted_time, p_target_audio_time_sec, clampf(rate * dt, 0.0, 1.0)))
 	return smooth_song_time
-
-
-func _sample_real_audio_clock_sec() -> float:
-	if dsp_clock == null:
-		return smooth_song_time
-	if dsp_clock.audio_player != null and dsp_clock.audio_player.stream != null and dsp_clock.audio_player.playing and not dsp_clock.audio_player.stream_paused:
-		var chart_offset: float = _active_chart.offset_sec if _active_chart != null else 0.0
-		return (
-			dsp_clock.audio_player.get_playback_position()
-			+ maxf(0.0, AudioServer.get_time_since_last_mix())
-			- AudioServer.get_output_latency()
-			- chart_offset
-			- dsp_clock.user_offset_sec
-		)
-	return dsp_clock.get_current_dsp_time()
 
 
 func _notification(p_what: int) -> void:

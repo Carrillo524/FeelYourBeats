@@ -4,7 +4,6 @@
 [ext_resource type="Script" path="res://vfx/reactive_background.gd" id="2_e0npq"]
 [ext_resource type="Script" path="res://platform/screen_safe_adapter.gd" id="3_r1err"]
 [ext_resource type="Script" path="res://ui/menu_bgm_player.gd" id="4_l6phr"]
-[ext_resource type="Script" path="res://ui/ui_sfx_player.gd" id="5_vjjk5"]
 [ext_resource type="Script" path="res://core/audio/audio_analyzer.gd" id="6_qietq"]
 
 [node name="root" type="Control" unique_id=954227115]
@@ -24,9 +23,6 @@ script = ExtResource("3_r1err")
 
 [node name="MenuBgmPlayer" type="Node" parent="." unique_id=2115538043]
 script = ExtResource("4_l6phr")
-
-[node name="UiSfxPlayer" type="Node" parent="." unique_id=851042992]
-script = ExtResource("5_vjjk5")
 
 [node name="AudioAnalyzer" type="Node" parent="." unique_id=1812488125]
 script = ExtResource("6_qietq")

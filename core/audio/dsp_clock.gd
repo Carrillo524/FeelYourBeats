@@ -146,7 +146,11 @@ func seek(p_time_sec: float) -> void:
 
 	if _chart.bpm_estimate > 0.0 and clamped_time_sec >= 0.0:
 		var beat_period_sec: float = SECONDS_PER_MINUTE / _chart.bpm_estimate
-		_last_emitted_beat_index = int(floor(clamped_time_sec / beat_period_sec)) - 1
+		var phase_sec: float = fposmod(maxf(0.0, _chart.beat_phase_sec), beat_period_sec)
+		if clamped_time_sec >= phase_sec:
+			_last_emitted_beat_index = int(floor((clamped_time_sec - phase_sec) / beat_period_sec)) - 1
+		else:
+			_last_emitted_beat_index = -1
 	else:
 		_last_emitted_beat_index = -1
 
@@ -279,7 +283,7 @@ func _get_total_offset_sec() -> float:
 
 
 func _get_pre_trigger_time_sec() -> float:
-	return -maxf(0.0, _get_total_offset_sec())
+	return -_get_total_offset_sec()
 
 
 func _trigger_audio_playback(p_target_dsp_time_sec: float) -> void:
@@ -298,10 +302,13 @@ func _evaluate_beats() -> void:
 		return
 
 	var beat_period_sec: float = SECONDS_PER_MINUTE / _chart.bpm_estimate
-	var target_beat_index: int = int(floor(current_dsp_time_sec / beat_period_sec))
+	var phase_sec: float = fposmod(maxf(0.0, _chart.beat_phase_sec), beat_period_sec)
+	if current_dsp_time_sec < phase_sec:
+		return
+	var target_beat_index: int = int(floor((current_dsp_time_sec - phase_sec) / beat_period_sec))
 	while _last_emitted_beat_index < target_beat_index:
 		_last_emitted_beat_index += 1
-		var beat_time_sec: float = float(_last_emitted_beat_index) * beat_period_sec
+		var beat_time_sec: float = phase_sec + (float(_last_emitted_beat_index) * beat_period_sec)
 		beat_pulsed.emit(_last_emitted_beat_index, beat_time_sec)
 
 

@@ -324,7 +324,8 @@ func generate_from_analysis(
 		bpm_estimate,
 		0.0,
 		notes,
-		intensity_blocks
+		intensity_blocks,
+		beat_phase_sec
 	)
 
 	var validation: Dictionary = chart.validate()

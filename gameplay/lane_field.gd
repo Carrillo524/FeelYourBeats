@@ -252,7 +252,7 @@ func _process(p_delta: float) -> void:
 	var needs_redraw: bool = false
 
 	if _chart != null and dsp_clock != null and dsp_clock.is_playing():
-		_visual_time_sec = _external_smooth_time_sec if _use_external_smooth_time else dsp_clock.get_visual_time_sec()
+		_visual_time_sec = dsp_clock.get_visual_time_sec()
 		_ensure_pool()
 		_advance_visible_window(_visual_time_sec)
 		_spawn_visible_notes(_visual_time_sec)
@@ -768,6 +768,10 @@ func _on_dsp_time_updated(p_dsp_time_sec: float) -> void:
 		hit_judge.update_dsp_time(p_dsp_time_sec)
 
 
+func _on_visual_time_updated(p_visual_time_sec: float) -> void:
+	_visual_time_sec = p_visual_time_sec
+
+
 func set_speed_multiplier(p_multiplier: int) -> void:
 	_speed_multiplier = clampi(p_multiplier, MIN_SPEED_MULTIPLIER, MAX_SPEED_MULTIPLIER)
 	_speed_multiplier_configured = true
@@ -1132,6 +1136,8 @@ func _connect_dependencies() -> void:
 	if dsp_clock != null:
 		if not dsp_clock.dsp_time_updated.is_connected(_on_dsp_time_updated):
 			dsp_clock.dsp_time_updated.connect(_on_dsp_time_updated)
+		if not dsp_clock.visual_time_updated.is_connected(_on_visual_time_updated):
+			dsp_clock.visual_time_updated.connect(_on_visual_time_updated)
 		if not dsp_clock.beat_pulsed.is_connected(_on_beat_pulsed):
 			dsp_clock.beat_pulsed.connect(_on_beat_pulsed)
 		if not dsp_clock.intensity_changed.is_connected(_on_intensity_changed):

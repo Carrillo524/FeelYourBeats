@@ -7,6 +7,7 @@ extends Resource
 @export var duration_sec: float = 0.0
 @export var bpm_estimate: float = 120.0
 @export var offset_sec: float = 0.0
+@export var beat_phase_sec: float = 0.0
 @export var notes: Array[NoteData] = []
 @export var intensity_blocks: Array[IntensityBlock] = []
 
@@ -19,7 +20,8 @@ func _init(
 	p_bpm_estimate: float = 120.0,
 	p_offset_sec: float = 0.0,
 	p_notes: Array[NoteData] = [],
-	p_intensity_blocks: Array[IntensityBlock] = []
+	p_intensity_blocks: Array[IntensityBlock] = [],
+	p_beat_phase_sec: float = 0.0
 ) -> void:
 	song_id = p_song_id
 	title = p_title
@@ -27,6 +29,7 @@ func _init(
 	duration_sec = p_duration_sec
 	bpm_estimate = p_bpm_estimate
 	offset_sec = p_offset_sec
+	beat_phase_sec = maxf(0.0, p_beat_phase_sec)
 	notes = p_notes
 	intensity_blocks = p_intensity_blocks
 

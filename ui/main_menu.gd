@@ -8,12 +8,12 @@ enum MenuTab {
 }
 
 const GAME_SESSION_SCENE_PATH: String = "res://ui/game_session.tscn"
-const SONGS_DIR_PATH: String = "res://assets/songs"
-const IMPORTED_SONGS_DIR_PATH: String = "user://imported_songs"
+const SONGS_DIR_PATH: String = SongCatalogStore.SONGS_DIR_PATH
+const IMPORTED_SONGS_DIR_PATH: String = SongCatalogStore.IMPORTED_SONGS_DIR_PATH
 const ANDROID_SHARED_STORAGE_DIR: String = "/storage/emulated/0"
-const RECENT_TRACKS_CONFIG_PATH: String = "user://recent_tracks.cfg"
-const MAX_RECENT_TRACKS: int = 32
-const SUPPORTED_AUDIO_EXTENSIONS: PackedStringArray = ["mp3", "ogg", "wav"]
+const RECENT_TRACKS_CONFIG_PATH: String = SongCatalogStore.RECENT_TRACKS_CONFIG_PATH
+const MAX_RECENT_TRACKS: int = SongCatalogStore.MAX_RECENT_TRACKS
+const SUPPORTED_AUDIO_EXTENSIONS: PackedStringArray = SongCatalogStore.SUPPORTED_AUDIO_EXTENSIONS
 const ANDROID_PERM_READ_MEDIA_AUDIO: String = "android.permission.READ_MEDIA_AUDIO"
 const ANDROID_PERM_READ_EXTERNAL_STORAGE: String = "android.permission.READ_EXTERNAL_STORAGE"
 const ANDROID_PERMISSION_DENIED_MESSAGE: String = "Permiso de audio denegado. Habilita el acceso a música y audio en los Ajustes de Android para importar canciones."
@@ -27,73 +27,36 @@ const MODAL_OPTION_HEIGHT_PX: float = 80.0
 const PLAY_BUTTON_HEIGHT_PX: float = 94.0
 const TRANSITION_FADE_DURATION_SEC: float = 2.5
 const TRANSITION_FADE_Z_INDEX: int = 100
-const STARTUP_INTRO_Z_INDEX: int = 95
-const STARTUP_INTRO_VEIL_SEC: float = 0.80
-const STARTUP_INTRO_TITLE_DELAY_SEC: float = 0.36
-const STARTUP_INTRO_TITLE_DURATION_SEC: float = 1.20
-const STARTUP_INTRO_WAVE_DELAY_SEC: float = 0.56
-const STARTUP_INTRO_WAVE_SEC: float = 1.44
-const STARTUP_INTRO_PRIMARY_DELAY_SEC: float = 1.08
-const STARTUP_INTRO_PRIMARY_DURATION_SEC: float = 1.08
-const STARTUP_INTRO_SECONDARY_DELAY_SEC: float = 1.64
-const STARTUP_INTRO_TOTAL_SEC: float = 3.00
-const STARTUP_INTRO_TITLE_OFFSET_Y_PX: float = 22.0
-const PHOTOSENSITIVITY_Z_INDEX: int = 110
-const PHOTOSENSITIVITY_ICON_DELAY_SEC: float = 0.15
-const PHOTOSENSITIVITY_ICON_DURATION_SEC: float = 0.85
-const PHOTOSENSITIVITY_TITLE_DELAY_SEC: float = 0.55
-const PHOTOSENSITIVITY_TITLE_DURATION_SEC: float = 0.80
-const PHOTOSENSITIVITY_BODY_DELAY_SEC: float = 1.25
-const PHOTOSENSITIVITY_BODY_DURATION_SEC: float = 1.00
-const PHOTOSENSITIVITY_HINT_DELAY_SEC: float = 2.35
-const PHOTOSENSITIVITY_HINT_DURATION_SEC: float = 0.65
-const PHOTOSENSITIVITY_ENTRANCE_TOTAL_SEC: float = 3.00
-const PHOTOSENSITIVITY_FADE_OUT_SEC: float = 0.35
-const PHOTOSENSITIVITY_HINT_BREATH_SPEED: float = 1.6
-const PHOTOSENSITIVITY_HINT_MIN_ALPHA: float = 0.45
-const PHOTOSENSITIVITY_HINT_MAX_ALPHA: float = 0.95
-const PHOTOSENSITIVITY_SIDE_MARGIN_PX: float = 48.0
-const PHOTOSENSITIVITY_TITLE_FONT_SIZE: int = 50
-const PHOTOSENSITIVITY_BODY_FONT_SIZE: int = 34
-const PHOTOSENSITIVITY_HINT_FONT_SIZE: int = 28
-const PHOTOSENSITIVITY_ICON_HEIGHT_PX: float = 176.0
-const PHOTOSENSITIVITY_TITLE_TEXT: String = "AVISO DE FOTOSENSIBILIDAD"
-const PHOTOSENSITIVITY_BODY_TEXT: String = "Este juego contiene destellos luminosos, patrones de alto contraste y efectos visuales rítmicos que pueden provocar molestias o crisis en personas con epilepsia fotosensible. Si experimentas mareos, alteraciones visuales o malestar, detén el juego de inmediato."
-const PHOTOSENSITIVITY_HINT_TEXT: String = "TOCA PARA CONTINUAR"
-const COLOR_PHOTOSENSITIVITY_AMBER: Color = Color(1.0, 0.78, 0.32, 1.0)
-const COLOR_PHOTOSENSITIVITY_CYAN_GLOW: Color = Color(0.38, 0.92, 1.0, 0.22)
-const COLOR_PHOTOSENSITIVITY_BODY: Color = Color(0.88, 0.92, 0.98, 1.0)
-const COLOR_PHOTOSENSITIVITY_HINT: Color = Color(0.58, 0.62, 0.68, 1.0)
 const LOADING_OVERLAY_Z_INDEX: int = 90
 const TOUCH_PREVIEW_Z_INDEX: int = 85
 const MAX_MENU_TOUCH_PREVIEWS: int = 12
 const BGM_FADEOUT_DURATION_SEC: float = 0.35
 const USEC_TO_SEC: float = 0.000001
 const BACK_DEBOUNCE_MSEC: int = 300
-const TOUCH_SCROLL_DEADZONE_PX: int = 20
-const TOUCH_SCROLL_DRAG_THRESHOLD_PX: float = 18.0
+const TOUCH_SCROLL_DEADZONE_PX: int = TouchScrollManager.TOUCH_SCROLL_DEADZONE_PX
+const TOUCH_SCROLL_DRAG_THRESHOLD_PX: float = TouchScrollManager.TOUCH_SCROLL_DRAG_THRESHOLD_PX
 const TAB_SLIDE_MAIN_DURATION_SEC: float = 0.17
 const TAB_SLIDE_SETTLE_DURATION_SEC: float = 0.05
 const TAB_SLIDE_OVERSHOOT_PX: float = 10.0
 const TAB_INDICATOR_HEIGHT_PX: float = 5.0
 const MENU_LANDSCAPE_MAX_WIDTH_RATIO: float = 0.50
 const MENU_MAX_CONTENT_WIDTH_BASE_PX: float = 960.0
-const GITHUB_REPO_SLUG: String = "Carrillo524/FeelYourBeats"
-const GITHUB_LATEST_RELEASE_URL_FMT: String = "https://api.github.com/repos/%s/releases/latest"
-const GITHUB_LATEST_RELEASE_PAGE_URL: String = "https://github.com/Carrillo524/FeelYourBeats/releases/latest"
-const GITHUB_HTTP_USER_AGENT: String = "User-Agent: FeelYourBeats-Client"
-const GITHUB_HTTP_ACCEPT: String = "Accept: application/vnd.github+json"
+const GITHUB_REPO_SLUG: String = ReleaseNotesController.GITHUB_REPO_SLUG
+const GITHUB_LATEST_RELEASE_URL_FMT: String = ReleaseNotesController.GITHUB_LATEST_RELEASE_URL_FMT
+const GITHUB_LATEST_RELEASE_PAGE_URL: String = ReleaseNotesController.GITHUB_LATEST_RELEASE_PAGE_URL
+const GITHUB_HTTP_USER_AGENT: String = ReleaseNotesController.GITHUB_HTTP_USER_AGENT
+const GITHUB_HTTP_ACCEPT: String = ReleaseNotesController.GITHUB_HTTP_ACCEPT
 const RELEASE_BELL_SIZE_PX: float = 72.0
 const RELEASE_MODAL_Z_INDEX: int = 80
-const RELEASE_STATE_SETTINGS_PATH: String = "user://user_settings.cfg"
-const RELEASE_STATE_SECTION: String = "release_notes"
-const RELEASE_STATE_KEY_LAST_READ: String = "last_read_release_tag"
-const STORAGE_MIGRATION_SECTION: String = "storage"
-const STORAGE_MIGRATION_KEY: String = "storage_migration_version"
-const STORAGE_MIGRATION_TARGET_VERSION: int = 1
-const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
-const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
-const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.0:\n• Nuevo fondo reactivo «Espectro»: espectro simétrico neón de 16 bandas con realce adaptativo (sin meseta en EDM denso) y brillo potenciado en Drops.\n• Compuerta de silencio real: adiós a los beats fantasma en pausas o partes mudas de la canción.\n• Entrada bloqueada en pausa: se desactivan toques y teclado durante la pausa, el conteo 3-2-1 y los resultados.\n• Detección de notas mejorada: mayor sensibilidad en intros suaves y canciones de solo piano (caché v7).\n• VFX de gameplay unificados: 6 estilos de impacto sin solapamiento táctil, «Estrella» con destello difuminado y física mejorada en «Fractura».\n• Almacenamiento limpio: ya no duplica tus canciones importadas (con migración automática que conserva todos tus récords).\n• Soporte nativo en Android para audio M4A/AAC, OPUS y FLAC mediante decodificador nativo integrado."
+const RELEASE_STATE_SETTINGS_PATH: String = ReleaseNotesController.RELEASE_STATE_SETTINGS_PATH
+const RELEASE_STATE_SECTION: String = ReleaseNotesController.RELEASE_STATE_SECTION
+const RELEASE_STATE_KEY_LAST_READ: String = ReleaseNotesController.RELEASE_STATE_KEY_LAST_READ
+const STORAGE_MIGRATION_SECTION: String = SongCatalogStore.STORAGE_MIGRATION_SECTION
+const STORAGE_MIGRATION_KEY: String = SongCatalogStore.STORAGE_MIGRATION_KEY
+const STORAGE_MIGRATION_TARGET_VERSION: int = SongCatalogStore.STORAGE_MIGRATION_TARGET_VERSION
+const RELEASE_WELCOME_TITLE_FMT: String = ReleaseNotesController.RELEASE_WELCOME_TITLE_FMT
+const RELEASE_WELCOME_GUIDE_TEXT: String = ReleaseNotesController.RELEASE_WELCOME_GUIDE_TEXT
+const DEFAULT_RELEASE_NOTES_SUMMARY: String = ReleaseNotesController.DEFAULT_RELEASE_NOTES_SUMMARY
 const COLOR_UPDATE_BADGE: Color = Color(1.0, 0.23, 0.36, 1.0)
 const COLOR_UPDATE_BADGE_GLOW: Color = Color(1.0, 0.23, 0.36, 0.42)
 
@@ -119,21 +82,18 @@ const MARQUEE_EDGE_PAD_PX: float = 16.0
 const MARQUEE_INITIAL_PAUSE_SEC: float = 1.2
 
 static var open_directly_to_selector: bool = false
-static var _has_played_startup_intro: bool = false
-static var _has_shown_photosensitivity_warning: bool = false
 
 
 static func reset_startup_intro_for_tests() -> void:
-	_has_played_startup_intro = false
-	_has_shown_photosensitivity_warning = false
+	StartupSequenceOverlay.reset_for_tests()
 
 
 static func has_shown_photosensitivity_warning() -> bool:
-	return _has_shown_photosensitivity_warning
+	return StartupSequenceOverlay.has_shown_photosensitivity_warning()
 
 
 static func has_played_startup_intro() -> bool:
-	return _has_played_startup_intro
+	return StartupSequenceOverlay.has_played_startup_intro()
 
 const COLOR_TEXT_ACTIVE: Color = Color(0.98, 1.0, 1.0, 1.0)
 const COLOR_TEXT_INACTIVE: Color = Color(0.76, 0.84, 0.94, 0.90)
@@ -155,8 +115,16 @@ const COLOR_WHITE_DIVIDER: Color = Color(1.0, 1.0, 1.0, 0.24)
 @export var particles_settings_path: String = ReactiveParticlesConfig.DEFAULT_SETTINGS_PATH
 @export var background_settings_path: String = ReactiveBackgroundConfig.DEFAULT_SETTINGS_PATH
 @export var effects_settings_path: String = GameplayEffectsConfig.DEFAULT_SETTINGS_PATH
-@export var release_state_settings_path: String = RELEASE_STATE_SETTINGS_PATH
-@export var storage_settings_path: String = RELEASE_STATE_SETTINGS_PATH
+@export var release_state_settings_path: String = RELEASE_STATE_SETTINGS_PATH:
+	set(p_value):
+		release_state_settings_path = p_value
+		if _release_notes_ctrl != null:
+			_release_notes_ctrl.settings_path = p_value
+@export var storage_settings_path: String = RELEASE_STATE_SETTINGS_PATH:
+	set(p_value):
+		storage_settings_path = p_value
+		if _catalog_store != null:
+			_catalog_store.storage_settings_path = p_value
 @export var enable_remote_release_check: bool = true
 @export var allow_scene_change: bool = true
 
@@ -164,9 +132,21 @@ var _chart_cache_repo: ChartCacheRepository = ChartCacheRepository.new()
 var _particles_config: ReactiveParticlesConfig = ReactiveParticlesConfig.new()
 var _bg_config: ReactiveBackgroundConfig = ReactiveBackgroundConfig.new()
 var _effects_config: GameplayEffectsConfig = GameplayEffectsConfig.new()
+var _catalog_store: SongCatalogStore = SongCatalogStore.new()
+var _touch_scroll_manager: TouchScrollManager = TouchScrollManager.new()
+var _release_notes_ctrl: ReleaseNotesController = ReleaseNotesController.new()
+var _startup_overlay: StartupSequenceOverlay = StartupSequenceOverlay.new()
 var _font_registry: UiFontRegistry = null
-var _recent_tracks_path: String = RECENT_TRACKS_CONFIG_PATH
-var _imported_songs_dir: String = IMPORTED_SONGS_DIR_PATH
+var _recent_tracks_path: String = RECENT_TRACKS_CONFIG_PATH:
+	set(p_value):
+		_recent_tracks_path = p_value
+		if _catalog_store != null:
+			_catalog_store.recent_tracks_path = p_value
+var _imported_songs_dir: String = IMPORTED_SONGS_DIR_PATH:
+	set(p_value):
+		_imported_songs_dir = p_value
+		if _catalog_store != null:
+			_catalog_store.imported_songs_dir = p_value
 
 var _safe_container: Control = null
 
@@ -207,18 +187,18 @@ var _bgm_track_label: Label = null
 var _bgm_prev_button: Button = null
 var _bgm_next_button: Button = null
 var _bgm_mode_button: Button = null
-var _particles_type_buttons: Dictionary = {}
+var _particles_type_buttons: Dictionary[String, Button] = {}
 var _particles_density_label: Label = null
 var _particles_density_row: HBoxContainer = null
-var _particles_density_buttons: Dictionary = {}
+var _particles_density_buttons: Dictionary[String, Button] = {}
 var _particles_reactivity_label: Label = null
 var _particles_reactivity_row: HBoxContainer = null
-var _particles_reactivity_buttons: Dictionary = {}
-var _bg_style_buttons: Dictionary = {}
-var _bg_reactivity_buttons: Dictionary = {}
-var _hit_effect_buttons: Dictionary = {}
-var _touch_effect_buttons: Dictionary = {}
-var _vanish_effect_buttons: Dictionary = {}
+var _particles_reactivity_buttons: Dictionary[String, Button] = {}
+var _bg_style_buttons: Dictionary[String, Button] = {}
+var _bg_reactivity_buttons: Dictionary[String, Button] = {}
+var _hit_effect_buttons: Dictionary[String, Button] = {}
+var _touch_effect_buttons: Dictionary[String, Button] = {}
+var _vanish_effect_buttons: Dictionary[String, Button] = {}
 
 # Immediate touch effect preview overlay (fixed pool, 0 allocs/frame)
 var _touch_preview_layer: Control = null
@@ -291,19 +271,13 @@ var _release_modal_readable_font: SystemFont = null
 var _release_modal_readable_bold_font: SystemFont = null
 var _release_modal_readable_italic_font: SystemFont = null
 var _release_http_request: HTTPRequest = null
-static var _cached_local_app_version: String = ""
 
-var last_read_release_tag: String = "":
+var last_read_release_tag: String:
+	get:
+		return _release_notes_ctrl.last_read_release_tag if _release_notes_ctrl != null else ""
 	set(p_value):
-		last_read_release_tag = p_value
-		_release_unread_cache_dirty = true
-var _has_remote_update: bool = false
-var _remote_release_tag: String = ""
-var _remote_release_body: String = ""
-var _remote_release_page_url: String = GITHUB_LATEST_RELEASE_PAGE_URL
-var _cached_active_release_tag: String = ""
-var _cached_has_unread_release: bool = false
-var _release_unread_cache_dirty: bool = true
+		if _release_notes_ctrl != null:
+			_release_notes_ctrl.last_read_release_tag = p_value
 var _style_bell_normal: StyleBoxFlat = null
 var _style_bell_hover: StyleBoxFlat = null
 
@@ -320,10 +294,6 @@ var _loading_percent_label: Label = null
 var _file_dialog: FileDialog = null
 var _transition_fade_rect: ColorRect = null
 var _transition_tween: Tween = null
-var _intro_overlay: Control = null
-var _intro_veil_rect: ColorRect = null
-var _intro_wave_fx: Control = null
-var _intro_tween: Tween = null
 
 var _style_option_active: StyleBoxFlat = null
 var _style_option_inactive: StyleBoxFlat = null
@@ -351,25 +321,10 @@ var _selected_note_type_mode: int = AutoChartGenerator.NoteTypeMode.TAP_AND_HOLD
 var _selected_speed_multiplier: int = LaneField.MIN_SPEED_MULTIPLIER
 var _is_launching: bool = false
 var _is_processing_song: bool = false
-var _is_playing_startup_intro: bool = false
 var _is_tab_transitioning: bool = false
 var _tab_transition_tween: Tween = null
 var _tab_transition_outgoing: Control = null
 var _tab_transition_incoming: Control = null
-var _intro_wave_progress: float = 0.0
-var _intro_wave_center: Vector2 = Vector2.ZERO
-var _is_showing_photosensitivity_warning: bool = false
-var _is_dismissing_photosensitivity_warning: bool = false
-var _photosensitivity_input_ready: bool = false
-var _photosensitivity_elapsed_sec: float = 0.0
-var _photosensitivity_hint_phase: float = 0.0
-var _photosensitivity_overlay: Control = null
-var _photosensitivity_content: VBoxContainer = null
-var _photosensitivity_icon: Control = null
-var _photosensitivity_title_label: Label = null
-var _photosensitivity_body_label: Label = null
-var _photosensitivity_hint_label: Label = null
-var _photosensitivity_tween: Tween = null
 var _pending_import_after_permission: bool = false
 var _last_back_msec: int = -BACK_DEBOUNCE_MSEC
 var _active_worker_task_id: int = -1
@@ -379,16 +334,6 @@ var _loading_target_progress: float = -1.0
 var _loading_display_progress: float = 0.0
 var _loading_indeterminate_phase: float = 0.0
 var _last_displayed_loading_pct: int = -1
-
-var _touch_scroll_containers: Array[ScrollContainer] = []
-var _active_scroll_touch_index: int = -1
-var _active_scroll_container: ScrollContainer = null
-var _touch_scroll_start_pos: Vector2 = Vector2.ZERO
-var _touch_scroll_last_pos: Vector2 = Vector2.ZERO
-var _touch_scroll_start_v: int = 0
-var _touch_scroll_accum_y: float = 0.0
-var _touch_scroll_drag_active: bool = false
-var _suppress_scroll_button_press: bool = false
 
 var _pulse_phase: float = 0.0
 var _title_bass_boost: float = 0.0
@@ -412,6 +357,13 @@ func _ready() -> void:
 	_resolve_scene_nodes()
 	_ensure_ui_nodes()
 	_apply_external_fonts()
+	_startup_overlay.setup(
+		self,
+		_font_registry,
+		_get_startup_intro_targets,
+		_on_startup_intro_finished,
+		_play_menu_click_sfx
+	)
 	_connect_dependencies()
 	reload_gameplay_effects_settings()
 	run_storage_migration_if_needed()
@@ -443,21 +395,12 @@ func _ready() -> void:
 	_queue_redraw_release_bells()
 	_start_silent_release_check()
 
-	if returning_to_selector:
-		_has_played_startup_intro = true
-		_has_shown_photosensitivity_warning = true
-	elif not _has_played_startup_intro:
-		if not _has_shown_photosensitivity_warning:
-			# Initial app launch only: black photosensitivity warning holds the 3.0s intro
-			_start_photosensitivity_warning()
-		else:
-			_start_startup_intro()
+	_startup_overlay.start_sequence_if_needed(returning_to_selector, _resolve_menu_viewport_size())
 
 
 func _process(p_delta: float) -> void:
 	var dt: float = maxf(0.0, p_delta)
-	if _is_showing_photosensitivity_warning:
-		_step_photosensitivity_warning(dt)
+	_startup_overlay.step(dt)
 	_pulse_phase += dt * 2.8
 	_title_bass_boost = maxf(0.0, _title_bass_boost - (4.8 * dt))
 	_live_menu_bass = maxf(0.0, _live_menu_bass - (3.8 * dt))
@@ -470,7 +413,7 @@ func _process(p_delta: float) -> void:
 	)
 	var combined_energy: float = clampf(maxf(_title_bass_boost, _live_menu_bass), 0.0, 1.0) if bgm_audible else 0.0
 
-	if _title_screen_container != null and _title_screen_container.visible and not _is_playing_startup_intro:
+	if _title_screen_container != null and _title_screen_container.visible and not is_playing_startup_intro():
 		var ambient_wave: float = sin(_pulse_phase) * 0.5 + 0.5
 		if _hero_title_label != null:
 			_hero_title_label.pivot_offset = _hero_title_label.size * 0.5
@@ -534,10 +477,7 @@ func _exit_tree() -> void:
 		AndroidAudioDecoder.request_cancel()
 		WorkerThreadPool.wait_for_task_completion(_active_worker_task_id)
 		_active_worker_task_id = -1
-	_kill_photosensitivity_tweens()
-	if _intro_tween != null:
-		_intro_tween.kill()
-		_intro_tween = null
+	_startup_overlay.cleanup()
 	if _tab_transition_tween != null:
 		_tab_transition_tween.kill()
 		_tab_transition_tween = null
@@ -618,8 +558,7 @@ func _handle_app_foregrounded() -> void:
 
 
 func _input(p_event: InputEvent) -> void:
-	if _is_showing_photosensitivity_warning:
-		_handle_photosensitivity_input(p_event)
+	if _startup_overlay.handle_input(p_event, get_viewport()):
 		return
 
 	if p_event is InputEventKey:
@@ -633,7 +572,7 @@ func _input(p_event: InputEvent) -> void:
 				handle_back_request()
 		return
 
-	if not _is_playing_startup_intro:
+	if not is_playing_startup_intro():
 		if p_event is InputEventScreenTouch:
 			var st: InputEventScreenTouch = p_event as InputEventScreenTouch
 			if st.pressed:
@@ -646,165 +585,51 @@ func _input(p_event: InputEvent) -> void:
 				if now_msec - _last_touch_preview_msec > 30:
 					spawn_touch_effect_preview(mb.position)
 
-	_handle_touch_scroll_input(p_event)
+	_touch_scroll_manager.handle_input(p_event, _find_touch_scroll_container_at, get_viewport())
 
 
 func _configure_touch_scroll_container(p_scroll: ScrollContainer) -> void:
-	if p_scroll == null:
-		return
-	p_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	p_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	p_scroll.scroll_deadzone = TOUCH_SCROLL_DEADZONE_PX
-	p_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	if not _touch_scroll_containers.has(p_scroll):
-		_touch_scroll_containers.append(p_scroll)
-	_apply_scroll_children_mouse_filter(p_scroll)
+	_touch_scroll_manager.configure_scroll_container(p_scroll)
 
 
 func _apply_scroll_children_mouse_filter(p_root: Node) -> void:
-	if p_root == null:
-		return
-	var children: Array[Node] = p_root.get_children()
-	for i: int in range(children.size()):
-		var child: Node = children[i]
-		if child is BaseButton:
-			var btn: BaseButton = child as BaseButton
-			btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		elif child is Control:
-			var ctrl: Control = child as Control
-			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
-				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
-		_apply_scroll_children_mouse_filter(child)
+	_touch_scroll_manager.apply_scroll_children_mouse_filter(p_root)
 
 
 func get_touch_scroll_containers() -> Array[ScrollContainer]:
-	return _touch_scroll_containers
+	return _touch_scroll_manager.get_containers()
 
 
 func _reset_touch_scroll_state() -> void:
-	_active_scroll_touch_index = -1
-	_active_scroll_container = null
-	_touch_scroll_start_pos = Vector2.ZERO
-	_touch_scroll_last_pos = Vector2.ZERO
-	_touch_scroll_start_v = 0
-	_touch_scroll_accum_y = 0.0
-	_touch_scroll_drag_active = false
-	_suppress_scroll_button_press = false
-	UiSfxPlayer.set_touch_scroll_suppressed(false)
+	_touch_scroll_manager.reset_state()
 
 
 func _find_touch_scroll_container_at(p_pos: Vector2) -> ScrollContainer:
-	if _is_launching or _is_processing_song or _is_playing_startup_intro or _is_tab_transitioning:
-		return null
-	if is_loading_overlay_visible():
-		return null
-	if is_exit_confirm_modal_open():
-		return null
-	if _file_dialog != null and _file_dialog.visible:
-		return null
-
-	if is_release_notes_modal_open():
-		if _release_modal_scroll != null and _release_modal_scroll.is_visible_in_tree() and _release_modal_scroll.get_global_rect().has_point(p_pos):
-			return _release_modal_scroll
-		return null
-
-	if is_song_modal_open():
-		if _modal_scroll != null and _modal_scroll.is_visible_in_tree() and _modal_scroll.get_global_rect().has_point(p_pos):
-			return _modal_scroll
-		return null
-
-	for i: int in range(_touch_scroll_containers.size()):
-		var candidate: ScrollContainer = _touch_scroll_containers[i]
-		if candidate == null or candidate == _modal_scroll or candidate == _release_modal_scroll:
-			continue
-		if candidate.is_visible_in_tree() and candidate.get_global_rect().has_point(p_pos):
-			return candidate
-	return null
-
-
-func _get_scroll_max_vertical(p_scroll: ScrollContainer) -> int:
-	if p_scroll == null or p_scroll.get_child_count() == 0:
-		return 0
-	var content_node: Control = p_scroll.get_child(0) as Control
-	if content_node == null:
-		return 0
-	var content_h: float = maxf(content_node.size.y, content_node.get_combined_minimum_size().y)
-	var viewport_h: float = p_scroll.size.y
-	if viewport_h <= 0.0:
-		return 0
-	return maxi(0, int(ceil(content_h - viewport_h)))
-
-
-func _handle_touch_scroll_input(p_event: InputEvent) -> void:
-	if p_event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = p_event as InputEventScreenTouch
-		if touch.pressed:
-			_suppress_scroll_button_press = false
-			_touch_scroll_drag_active = false
-			_touch_scroll_accum_y = 0.0
-			var target_scroll: ScrollContainer = _find_touch_scroll_container_at(touch.position)
-			if target_scroll != null:
-				_active_scroll_touch_index = touch.index
-				_active_scroll_container = target_scroll
-				_touch_scroll_start_pos = touch.position
-				_touch_scroll_last_pos = touch.position
-				_touch_scroll_start_v = target_scroll.scroll_vertical
-			else:
-				_active_scroll_touch_index = -1
-				_active_scroll_container = null
-		elif touch.index == _active_scroll_touch_index:
-			_suppress_scroll_button_press = _touch_scroll_drag_active
-			_active_scroll_touch_index = -1
-			_active_scroll_container = null
-			_touch_scroll_drag_active = false
-		UiSfxPlayer.set_touch_scroll_suppressed(_touch_scroll_drag_active or _suppress_scroll_button_press)
-		return
-
-	if p_event is InputEventScreenDrag:
-		var drag: InputEventScreenDrag = p_event as InputEventScreenDrag
-		if drag.index != _active_scroll_touch_index or _active_scroll_container == null:
-			return
-		var step_y: float = drag.position.y - _touch_scroll_last_pos.y
-		if absf(step_y) < 0.001 and absf(drag.relative.y) > 0.001:
-			step_y = drag.relative.y
-		_touch_scroll_last_pos = drag.position
-		_touch_scroll_accum_y += absf(step_y)
-		var net_y: float = drag.position.y - _touch_scroll_start_pos.y
-		var effective_travel: float = maxf(_touch_scroll_accum_y, absf(net_y))
-
-		if effective_travel > TOUCH_SCROLL_DRAG_THRESHOLD_PX:
-			_touch_scroll_drag_active = true
-			_suppress_scroll_button_press = true
-			var max_v: int = _get_scroll_max_vertical(_active_scroll_container)
-			if max_v > 0:
-				var target_v: int = clampi(_touch_scroll_start_v - int(round(net_y)), 0, max_v)
-				_active_scroll_container.scroll_vertical = target_v
-			else:
-				_active_scroll_container.scroll_vertical = 0
-			var vp: Viewport = get_viewport()
-			if vp != null:
-				vp.set_input_as_handled()
-		UiSfxPlayer.set_touch_scroll_suppressed(_touch_scroll_drag_active or _suppress_scroll_button_press)
-		return
-
-	if p_event is InputEventMouseButton:
-		var mb: InputEventMouseButton = p_event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _active_scroll_touch_index == -1:
-			_suppress_scroll_button_press = false
-	UiSfxPlayer.set_touch_scroll_suppressed(_touch_scroll_drag_active or _suppress_scroll_button_press)
+	var blocked: bool = (
+		_is_launching
+		or _is_processing_song
+		or is_playing_startup_intro()
+		or _is_tab_transitioning
+		or is_loading_overlay_visible()
+		or is_exit_confirm_modal_open()
+		or (_file_dialog != null and _file_dialog.visible)
+	)
+	return _touch_scroll_manager.find_container_at(
+		p_pos,
+		blocked,
+		is_release_notes_modal_open(),
+		_release_modal_scroll,
+		is_song_modal_open(),
+		_modal_scroll
+	)
 
 
 func _consume_suppressed_scroll_press() -> bool:
-	if _touch_scroll_drag_active or _suppress_scroll_button_press:
-		_suppress_scroll_button_press = false
-		UiSfxPlayer.set_touch_scroll_suppressed(_touch_scroll_drag_active)
-		return true
-	UiSfxPlayer.set_touch_scroll_suppressed(false)
-	return false
+	return _touch_scroll_manager.consume_suppressed_press()
 
 
 func _on_song_row_pressed(p_entry: Dictionary) -> void:
-	if _is_playing_startup_intro:
+	if is_playing_startup_intro():
 		return
 	if _consume_suppressed_scroll_press():
 		return
@@ -828,7 +653,7 @@ func _consume_back_debounce(p_now_msec: int = -1) -> bool:
 
 
 func handle_back_request(p_now_msec: int = -1) -> void:
-	if _is_launching or _is_processing_song or _is_playing_startup_intro or _is_showing_photosensitivity_warning:
+	if _is_launching or _is_processing_song or is_playing_startup_intro() or is_showing_photosensitivity_warning():
 		return
 	if not _consume_back_debounce(p_now_msec):
 		return
@@ -901,23 +726,11 @@ func sync_responsive_viewport_layout(p_explicit_size: Vector2 = Vector2.ZERO) ->
 		reactive_background.sync_full_viewport_bounds(explicit_arg)
 	if reactive_particles_layer != null:
 		reactive_particles_layer.sync_full_viewport_bounds(explicit_arg)
-	_apply_full_bleed_control(_photosensitivity_overlay, explicit_arg)
-	if _photosensitivity_overlay != null:
-		_sync_photosensitivity_content_margins(vp_size)
-	_apply_full_bleed_control(_intro_overlay, explicit_arg)
+	_startup_overlay.sync_viewport_bounds(explicit_arg, vp_size)
 	_apply_full_bleed_control(_transition_fade_rect, explicit_arg)
 	_apply_full_bleed_control(_touch_preview_layer, explicit_arg)
 	if screen_safe_adapter != null:
 		screen_safe_adapter.recalculate_for_viewport_size(vp_size)
-
-
-func _sync_photosensitivity_content_margins(p_vp_size: Vector2) -> void:
-	if _photosensitivity_content == null:
-		return
-	var max_text_w: float = minf(p_vp_size.x - (PHOTOSENSITIVITY_SIDE_MARGIN_PX * 2.0), MENU_MAX_CONTENT_WIDTH_BASE_PX)
-	var side_margin: float = maxf(PHOTOSENSITIVITY_SIDE_MARGIN_PX, (p_vp_size.x - max_text_w) * 0.5)
-	_photosensitivity_content.offset_left = side_margin
-	_photosensitivity_content.offset_right = -side_margin
 
 
 func apply_hud_safe_rect(p_hud_safe_rect: Rect2) -> void:
@@ -1112,7 +925,7 @@ func show_browser_screen(p_tab: int = MenuTab.SONGS) -> void:
 
 
 func select_tab(p_tab: int, p_animate: bool = true) -> void:
-	if _is_playing_startup_intro or _is_processing_song or _is_launching:
+	if is_playing_startup_intro() or _is_processing_song or _is_launching:
 		return
 	if _is_tab_transitioning:
 		return
@@ -1454,146 +1267,28 @@ func select_track_by_index(p_index: int) -> void:
 	open_song_setup_modal(_song_entries[clamped])
 
 
+func _sync_catalog_store_paths() -> void:
+	_catalog_store.recent_tracks_path = _recent_tracks_path
+	_catalog_store.imported_songs_dir = _imported_songs_dir
+	_catalog_store.storage_settings_path = storage_settings_path
+
+
 func run_storage_migration_if_needed() -> Dictionary:
-	var cfg: ConfigFile = ConfigFile.new()
-	if FileAccess.file_exists(storage_settings_path):
-		cfg.load(storage_settings_path)
-	var current_version: int = int(cfg.get_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, 0))
-	if current_version >= STORAGE_MIGRATION_TARGET_VERSION:
-		return {
-			"migrated": false,
-			"deleted_files": 0,
-			"pruned_recent_entries": 0,
-			"version": current_version,
-		}
-
-	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
-	var legacy_prefix: String = normalized_dir + "/"
-	var deleted_files: int = 0
-	var dir: DirAccess = DirAccess.open(normalized_dir)
-	if dir != null:
-		var files_to_delete: Array[String] = []
-		dir.list_dir_begin()
-		var entry_name: String = dir.get_next()
-		while not entry_name.is_empty():
-			if not dir.current_is_dir() and entry_name != "." and entry_name != "..":
-				files_to_delete.append(entry_name)
-			entry_name = dir.get_next()
-		dir.list_dir_end()
-		for i: int in range(files_to_delete.size()):
-			var del_err: Error = dir.remove(files_to_delete[i])
-			if del_err == OK:
-				deleted_files += 1
-		DirAccess.remove_absolute(normalized_dir)
-
-	var pruned_recent_entries: int = _prune_legacy_imported_recent_tracks(legacy_prefix)
-
-	var settings_parent: String = storage_settings_path.get_base_dir()
-	if not settings_parent.is_empty() and settings_parent != "user://":
-		DirAccess.make_dir_recursive_absolute(settings_parent)
-	cfg.set_value(STORAGE_MIGRATION_SECTION, STORAGE_MIGRATION_KEY, STORAGE_MIGRATION_TARGET_VERSION)
-	cfg.save(storage_settings_path)
-
-	return {
-		"migrated": true,
-		"deleted_files": deleted_files,
-		"pruned_recent_entries": pruned_recent_entries,
-		"version": STORAGE_MIGRATION_TARGET_VERSION,
-	}
-
-
-func _prune_legacy_imported_recent_tracks(p_legacy_prefix: String) -> int:
-	if not FileAccess.file_exists(_recent_tracks_path):
-		return 0
-	var existing_entries: Array[Dictionary] = _load_imported_catalog_entries()
-	if existing_entries.is_empty():
-		return 0
-
-	var legacy_prefix_lower: String = p_legacy_prefix.replace("\\", "/").to_lower()
-	var kept_paths: Array[String] = []
-	var kept_titles: Dictionary = {}
-	var kept_keys: Dictionary = {}
-	var pruned_count: int = 0
-
-	for i: int in range(existing_entries.size()):
-		var entry: Dictionary = existing_entries[i]
-		var item_path: String = str(entry.get("audio_path", "")).strip_edges()
-		var normalized_item_lower: String = item_path.replace("\\", "/").to_lower()
-		if item_path.is_empty() or normalized_item_lower.begins_with(legacy_prefix_lower):
-			pruned_count += 1
-			continue
-		var item_norm: String = ChartCacheRepository.normalize_song_key(item_path)
-		var item_key: String = str(entry.get("song_key", item_norm)).strip_edges()
-		if item_key.is_empty():
-			item_key = item_norm
-		kept_paths.append(item_path)
-		kept_keys[item_norm] = item_key
-		var item_title: String = str(entry.get("title", "")).strip_edges()
-		if not item_title.is_empty():
-			kept_titles[item_key] = item_title
-
-	if pruned_count > 0:
-		var recent_cfg: ConfigFile = ConfigFile.new()
-		recent_cfg.set_value("recent", "paths", PackedStringArray(kept_paths))
-		recent_cfg.set_value("recent_meta", "titles", kept_titles)
-		recent_cfg.set_value("recent_meta", "song_keys", kept_keys)
-		recent_cfg.save(_recent_tracks_path)
-
-	return pruned_count
+	_sync_catalog_store_paths()
+	return _catalog_store.run_storage_migration_if_needed()
 
 
 func _get_active_supported_audio_extensions() -> PackedStringArray:
-	if not AndroidAudioDecoder.is_available():
-		return SUPPORTED_AUDIO_EXTENSIONS
-	var combined: PackedStringArray = SUPPORTED_AUDIO_EXTENSIONS.duplicate()
-	for i: int in range(AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS.size()):
-		var extra_ext: String = AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS[i]
-		if not combined.has(extra_ext):
-			combined.append(extra_ext)
-	return combined
+	return SongCatalogStore.get_active_supported_audio_extensions()
 
 
 func _build_audio_file_dialog_filters() -> PackedStringArray:
-	if AndroidAudioDecoder.is_available():
-		return PackedStringArray(["*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio"])
-	return PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+	return SongCatalogStore.build_audio_file_dialog_filters()
 
 
 func import_external_track_to_storage(p_source_path: String) -> Dictionary:
-	var cleaned: String = p_source_path.strip_edges()
-	if cleaned.is_empty():
-		return {"ok": false, "error": "Ruta de archivo vacía."}
-
-	if cleaned.begins_with("content://") and AndroidAudioDecoder.is_available():
-		AndroidAudioDecoder.take_persistable_read_permission(cleaned)
-
-	if not FileAccess.file_exists(cleaned):
-		return {"ok": false, "error": "No se encontró el archivo de audio seleccionado."}
-
-	var header_bytes: PackedByteArray = AudioAnalyzer.read_audio_header_bytes(cleaned, 96)
-	if header_bytes.is_empty():
-		return {"ok": false, "error": "No se pudo leer el archivo de audio seleccionado."}
-
-	var allowed_exts: PackedStringArray = _get_active_supported_audio_extensions()
-	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(header_bytes, cleaned)
-	if detected_ext.is_empty() or not allowed_exts.has(detected_ext):
-		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(header_bytes, cleaned)
-		if not unsupported_codec.is_empty():
-			return {
-				"ok": false,
-				"error": "Formato %s no soportado por el motor (usa MP3, OGG Vorbis o WAV)." % unsupported_codec,
-			}
-		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG Vorbis o WAV)."}
-
-	var display_title: String = _resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
-	var song_key: String = ChartCacheRepository.normalize_song_key(cleaned)
-	return {
-		"ok": true,
-		"audio_path": cleaned,
-		"title": display_title,
-		"song_key": song_key,
-		"error": "",
-	}
+	_sync_catalog_store_paths()
+	return _catalog_store.import_external_track(p_source_path)
 
 
 func register_external_track(p_audio_path: String, p_open_modal: bool = true) -> void:
@@ -1671,11 +1366,11 @@ func is_processing_song() -> bool:
 
 
 func is_playing_startup_intro() -> bool:
-	return _is_playing_startup_intro
+	return _startup_overlay.is_playing_startup_intro()
 
 
 func get_intro_wave_progress() -> float:
-	return _intro_wave_progress
+	return _startup_overlay.get_intro_wave_progress()
 
 
 func is_loading_overlay_visible() -> bool:
@@ -1868,556 +1563,49 @@ func prepare_session_launch_payload() -> Dictionary:
 
 
 func _on_hero_play_pressed() -> void:
-	if _is_playing_startup_intro:
+	if is_playing_startup_intro():
 		return
 	show_browser_screen(MenuTab.SONGS)
 
 
 func is_showing_photosensitivity_warning() -> bool:
-	return _is_showing_photosensitivity_warning
+	return _startup_overlay.is_showing_photosensitivity_warning()
 
 
 func get_photosensitivity_elapsed_sec() -> float:
-	return _photosensitivity_elapsed_sec
+	return _startup_overlay.get_photosensitivity_elapsed_sec()
 
 
 func get_photosensitivity_overlay() -> Control:
-	return _photosensitivity_overlay
+	return _startup_overlay.get_photosensitivity_overlay()
 
 
 func can_continue_from_photosensitivity_warning() -> bool:
-	return (
-		_is_showing_photosensitivity_warning
-		and _photosensitivity_input_ready
-		and not _is_dismissing_photosensitivity_warning
-	)
-
-
-func _start_photosensitivity_warning() -> void:
-	_has_shown_photosensitivity_warning = true
-	_is_showing_photosensitivity_warning = true
-	_is_dismissing_photosensitivity_warning = false
-	_photosensitivity_input_ready = false
-	_photosensitivity_elapsed_sec = 0.0
-	_photosensitivity_hint_phase = 0.0
-	_kill_photosensitivity_tweens()
-	if _photosensitivity_overlay != null:
-		_photosensitivity_overlay.queue_free()
-		_photosensitivity_overlay = null
-
-	# Full-rect pure black blocker (stops all clicks toward the menu underneath)
-	_photosensitivity_overlay = Control.new()
-	_photosensitivity_overlay.name = "PhotosensitivityWarningOverlay"
-	_photosensitivity_overlay.z_index = PHOTOSENSITIVITY_Z_INDEX
-	_photosensitivity_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_photosensitivity_overlay)
-	_photosensitivity_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var black_rect: ColorRect = ColorRect.new()
-	black_rect.name = "PhotosensitivityBlackBackground"
-	black_rect.color = Color(0.0, 0.0, 0.0, 1.0)
-	black_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_overlay.add_child(black_rect)
-	black_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	# Vertically centered content column with wide lateral margins
-	_photosensitivity_content = VBoxContainer.new()
-	_photosensitivity_content.name = "PhotosensitivityContent"
-	_photosensitivity_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_content.alignment = BoxContainer.ALIGNMENT_CENTER
-	_photosensitivity_content.add_theme_constant_override("separation", 40)
-	_photosensitivity_content.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	_photosensitivity_overlay.add_child(_photosensitivity_content)
-	_photosensitivity_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_photosensitivity_content.offset_left = PHOTOSENSITIVITY_SIDE_MARGIN_PX
-	_photosensitivity_content.offset_right = -PHOTOSENSITIVITY_SIDE_MARGIN_PX
-
-	_photosensitivity_icon = Control.new()
-	_photosensitivity_icon.name = "PhotosensitivityWarningIcon"
-	_photosensitivity_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_icon.custom_minimum_size = Vector2(0.0, PHOTOSENSITIVITY_ICON_HEIGHT_PX)
-	_photosensitivity_icon.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_photosensitivity_icon.scale = Vector2(0.88, 0.88)
-	_photosensitivity_icon.draw.connect(_draw_photosensitivity_icon)
-	_photosensitivity_content.add_child(_photosensitivity_icon)
-
-	_photosensitivity_title_label = Label.new()
-	_photosensitivity_title_label.name = "PhotosensitivityTitle"
-	_photosensitivity_title_label.text = PHOTOSENSITIVITY_TITLE_TEXT
-	_photosensitivity_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_photosensitivity_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_photosensitivity_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_title_label.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_photosensitivity_content.add_child(_photosensitivity_title_label)
-
-	_photosensitivity_body_label = Label.new()
-	_photosensitivity_body_label.name = "PhotosensitivityBody"
-	_photosensitivity_body_label.text = PHOTOSENSITIVITY_BODY_TEXT
-	_photosensitivity_body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_photosensitivity_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_photosensitivity_body_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_body_label.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_photosensitivity_content.add_child(_photosensitivity_body_label)
-
-	_photosensitivity_hint_label = Label.new()
-	_photosensitivity_hint_label.name = "PhotosensitivityHint"
-	_photosensitivity_hint_label.text = PHOTOSENSITIVITY_HINT_TEXT
-	_photosensitivity_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_photosensitivity_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photosensitivity_hint_label.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	_photosensitivity_content.add_child(_photosensitivity_hint_label)
-
-	if _font_registry != null:
-		_font_registry.apply_global_font_override(_photosensitivity_title_label, 0)
-		_font_registry.apply_global_font_override(_photosensitivity_body_label, 0)
-		_font_registry.apply_global_font_override(_photosensitivity_hint_label, 0)
-	# Faux-bold title via same-color outline (clean, no glow flicker)
-	_photosensitivity_title_label.add_theme_font_size_override("font_size", PHOTOSENSITIVITY_TITLE_FONT_SIZE)
-	_photosensitivity_title_label.add_theme_color_override("font_color", COLOR_PHOTOSENSITIVITY_AMBER)
-	_photosensitivity_title_label.add_theme_constant_override("outline_size", 3)
-	_photosensitivity_title_label.add_theme_color_override("font_outline_color", COLOR_PHOTOSENSITIVITY_AMBER)
-	_photosensitivity_body_label.add_theme_font_size_override("font_size", PHOTOSENSITIVITY_BODY_FONT_SIZE)
-	_photosensitivity_body_label.add_theme_color_override("font_color", COLOR_PHOTOSENSITIVITY_BODY)
-	_photosensitivity_body_label.add_theme_constant_override("line_spacing", 10)
-	_photosensitivity_hint_label.add_theme_font_size_override("font_size", PHOTOSENSITIVITY_HINT_FONT_SIZE)
-	_photosensitivity_hint_label.add_theme_color_override("font_color", COLOR_PHOTOSENSITIVITY_HINT)
-
-	_photosensitivity_overlay.move_to_front()
-	_sync_photosensitivity_content_margins(_resolve_menu_viewport_size())
-
-	# Deferred launch after layout computes centered icon pivot_offset
-	call_deferred(&"_launch_photosensitivity_entrance_tween")
-
-
-func _launch_photosensitivity_entrance_tween() -> void:
-	if (
-		not _is_showing_photosensitivity_warning
-		or _is_dismissing_photosensitivity_warning
-		or not is_inside_tree()
-	):
-		return
-
-	if _photosensitivity_icon != null:
-		_photosensitivity_icon.pivot_offset = _photosensitivity_icon.size * 0.5
-
-	# Staggered ~3.0s reveal: warning emblem + title -> body text -> enable tap to continue
-	# No auto-close: remains paused indefinitely after 3.0s until user interacts.
-	_photosensitivity_tween = create_tween()
-	_photosensitivity_tween.set_parallel(true)
-
-	# 1. Warning emblem (0.15s -> 1.00s) + title (0.55s -> 1.35s)
-	if _photosensitivity_icon != null:
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_icon,
-			"modulate:a",
-			1.0,
-			PHOTOSENSITIVITY_ICON_DURATION_SEC
-		).set_delay(PHOTOSENSITIVITY_ICON_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_icon,
-			"scale",
-			Vector2.ONE,
-			PHOTOSENSITIVITY_ICON_DURATION_SEC
-		).set_delay(PHOTOSENSITIVITY_ICON_DELAY_SEC).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-
-	if _photosensitivity_title_label != null:
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_title_label,
-			"modulate:a",
-			1.0,
-			PHOTOSENSITIVITY_TITLE_DURATION_SEC
-		).set_delay(PHOTOSENSITIVITY_TITLE_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# 2. Warning body text (1.25s -> 2.25s)
-	if _photosensitivity_body_label != null:
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_body_label,
-			"modulate:a",
-			1.0,
-			PHOTOSENSITIVITY_BODY_DURATION_SEC
-		).set_delay(PHOTOSENSITIVITY_BODY_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# 3. Tap-to-continue prompt reveal (2.35s -> 3.00s), then enable interaction
-	if _photosensitivity_hint_label != null:
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_hint_label,
-			"modulate:a",
-			PHOTOSENSITIVITY_HINT_MAX_ALPHA,
-			PHOTOSENSITIVITY_HINT_DURATION_SEC
-		).set_delay(PHOTOSENSITIVITY_HINT_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	_photosensitivity_tween.tween_interval(PHOTOSENSITIVITY_ENTRANCE_TOTAL_SEC)
-	_photosensitivity_tween.chain().tween_callback(_on_photosensitivity_entrance_finished)
-
-
-func _on_photosensitivity_entrance_finished() -> void:
-	_photosensitivity_tween = null
-	if _is_showing_photosensitivity_warning and not _is_dismissing_photosensitivity_warning:
-		if _photosensitivity_icon != null:
-			_photosensitivity_icon.modulate = Color(1.0, 1.0, 1.0, 1.0)
-			_photosensitivity_icon.scale = Vector2.ONE
-		if _photosensitivity_title_label != null:
-			_photosensitivity_title_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		if _photosensitivity_body_label != null:
-			_photosensitivity_body_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		if _photosensitivity_hint_label != null:
-			_photosensitivity_hint_label.modulate = Color(1.0, 1.0, 1.0, PHOTOSENSITIVITY_HINT_MAX_ALPHA)
-		_photosensitivity_hint_phase = 0.0
-		_photosensitivity_input_ready = true
-
-
-func _step_photosensitivity_warning(p_delta: float) -> void:
-	_photosensitivity_elapsed_sec += p_delta
-	if (
-		not _photosensitivity_input_ready
-		and not _is_dismissing_photosensitivity_warning
-		and _photosensitivity_elapsed_sec >= (PHOTOSENSITIVITY_ENTRANCE_TOTAL_SEC + 0.25)
-	):
-		_on_photosensitivity_entrance_finished()
-
-	if (
-		_photosensitivity_input_ready
-		and not _is_dismissing_photosensitivity_warning
-		and _photosensitivity_hint_label != null
-	):
-		_photosensitivity_hint_phase += p_delta * PHOTOSENSITIVITY_HINT_BREATH_SPEED
-		var breath_wave: float = 0.5 + (0.5 * cos(_photosensitivity_hint_phase))
-		var hint_alpha: float = lerpf(
-			PHOTOSENSITIVITY_HINT_MIN_ALPHA,
-			PHOTOSENSITIVITY_HINT_MAX_ALPHA,
-			breath_wave
-		)
-		_photosensitivity_hint_label.modulate = Color(1.0, 1.0, 1.0, hint_alpha)
-
-
-func _handle_photosensitivity_input(p_event: InputEvent) -> void:
-	if p_event == null:
-		return
-	var is_continue: bool = false
-	if p_event is InputEventScreenTouch:
-		is_continue = (p_event as InputEventScreenTouch).pressed
-	elif p_event is InputEventMouseButton:
-		var mb: InputEventMouseButton = p_event as InputEventMouseButton
-		is_continue = mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
-	elif p_event.is_action_pressed(&"ui_accept") and not p_event.is_echo():
-		is_continue = true
-
-	# Swallow every input event while warning is active so nothing reaches the menu underneath
-	var vp: Viewport = get_viewport()
-	if vp != null:
-		vp.set_input_as_handled()
-
-	if is_continue:
-		request_continue_from_photosensitivity_warning()
+	return _startup_overlay.can_continue_from_photosensitivity_warning()
 
 
 func request_continue_from_photosensitivity_warning() -> bool:
-	if not can_continue_from_photosensitivity_warning():
-		return false
-	_is_dismissing_photosensitivity_warning = true
-	_kill_photosensitivity_tweens()
+	return _startup_overlay.request_continue_from_photosensitivity_warning()
 
+
+func _play_menu_click_sfx() -> void:
 	var global_sfx: UiSfxPlayer = get_node_or_null("/root/GlobalUiSfx") as UiSfxPlayer
 	if global_sfx != null:
 		global_sfx.play_button_click()
 	elif ui_sfx_player != null:
 		ui_sfx_player.play_button_click()
 
-	_photosensitivity_tween = create_tween()
-	if _photosensitivity_content != null:
-		_photosensitivity_tween.tween_property(
-			_photosensitivity_content,
-			"modulate:a",
-			0.0,
-			PHOTOSENSITIVITY_FADE_OUT_SEC
-		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		_photosensitivity_tween.tween_interval(PHOTOSENSITIVITY_FADE_OUT_SEC)
-	_photosensitivity_tween.tween_callback(_finish_photosensitivity_warning)
-	return true
 
-
-func _finish_photosensitivity_warning() -> void:
-	if not _is_showing_photosensitivity_warning:
-		return
-	_is_showing_photosensitivity_warning = false
-	_is_dismissing_photosensitivity_warning = false
-	_photosensitivity_input_ready = false
-	_photosensitivity_tween = null
-
-	# Start the 3.0s intro first: its opaque dark veil takes over seamlessly from pure black
-	if not _has_played_startup_intro:
-		_start_startup_intro()
-
-	if _photosensitivity_overlay != null:
-		var overlay_to_free: Control = _photosensitivity_overlay
-		_photosensitivity_overlay = null
-		_photosensitivity_content = null
-		_photosensitivity_icon = null
-		_photosensitivity_title_label = null
-		_photosensitivity_body_label = null
-		_photosensitivity_hint_label = null
-		overlay_to_free.queue_free()
-
-
-func _kill_photosensitivity_tweens() -> void:
-	if _photosensitivity_tween != null:
-		_photosensitivity_tween.kill()
-		_photosensitivity_tween = null
-
-
-func _draw_photosensitivity_icon() -> void:
-	if _photosensitivity_icon == null:
-		return
-	var icon_size: Vector2 = _photosensitivity_icon.size
-	var tri_h: float = minf(icon_size.y, PHOTOSENSITIVITY_ICON_HEIGHT_PX) * 0.92
-	var tri_w: float = tri_h * 1.12
-	var center_x: float = icon_size.x * 0.5
-	var top_y: float = (icon_size.y - tri_h) * 0.5
-	var p_top: Vector2 = Vector2(center_x, top_y)
-	var p_right: Vector2 = Vector2(center_x + (tri_w * 0.5), top_y + tri_h)
-	var p_left: Vector2 = Vector2(center_x - (tri_w * 0.5), top_y + tri_h)
-
-	# Static soft amber fill
-	var fill_pts: PackedVector2Array = PackedVector2Array([p_top, p_right, p_left])
-	_photosensitivity_icon.draw_colored_polygon(
-		fill_pts,
-		Color(COLOR_PHOTOSENSITIVITY_AMBER.r, COLOR_PHOTOSENSITIVITY_AMBER.g, COLOR_PHOTOSENSITIVITY_AMBER.b, 0.10)
-	)
-
-	# Soft cyan neon halo stroke + crisp amber outline (no animation, no flashing)
-	var outline_pts: PackedVector2Array = PackedVector2Array([p_top, p_right, p_left, p_top])
-	_photosensitivity_icon.draw_polyline(outline_pts, COLOR_PHOTOSENSITIVITY_CYAN_GLOW, 14.0, true)
-	_photosensitivity_icon.draw_polyline(outline_pts, COLOR_PHOTOSENSITIVITY_AMBER, 6.0, true)
-
-	# Exclamation mark
-	var bar_top: Vector2 = Vector2(center_x, top_y + (tri_h * 0.36))
-	var bar_bottom: Vector2 = Vector2(center_x, top_y + (tri_h * 0.68))
-	_photosensitivity_icon.draw_line(bar_top, bar_bottom, COLOR_PHOTOSENSITIVITY_AMBER, tri_h * 0.085, true)
-	_photosensitivity_icon.draw_circle(bar_top, tri_h * 0.0425, COLOR_PHOTOSENSITIVITY_AMBER)
-	_photosensitivity_icon.draw_circle(bar_bottom, tri_h * 0.0425, COLOR_PHOTOSENSITIVITY_AMBER)
-	_photosensitivity_icon.draw_circle(
-		Vector2(center_x, top_y + (tri_h * 0.82)),
-		tri_h * 0.055,
-		COLOR_PHOTOSENSITIVITY_AMBER
-	)
-
-
-func _start_startup_intro() -> void:
-	_has_played_startup_intro = true
-	_is_playing_startup_intro = true
-	_intro_wave_progress = 0.0
-
-	if _intro_tween != null:
-		_intro_tween.kill()
-		_intro_tween = null
-	if _intro_overlay != null:
-		_intro_overlay.queue_free()
-		_intro_overlay = null
-		_intro_veil_rect = null
-		_intro_wave_fx = null
-
-	_intro_overlay = Control.new()
-	_intro_overlay.name = "StartupIntroOverlay"
-	_intro_overlay.z_index = STARTUP_INTRO_Z_INDEX
-	_intro_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_intro_overlay)
-	_intro_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	_intro_veil_rect = ColorRect.new()
-	_intro_veil_rect.name = "StartupIntroVeil"
-	_intro_veil_rect.color = Color(0.01, 0.02, 0.06, 1.0)
-	_intro_veil_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	_intro_veil_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_intro_overlay.add_child(_intro_veil_rect)
-	_intro_veil_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	_intro_wave_fx = Control.new()
-	_intro_wave_fx.name = "StartupIntroWaveFx"
-	_intro_wave_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_intro_wave_fx.draw.connect(_draw_intro_wave)
-	_intro_overlay.add_child(_intro_wave_fx)
-	_intro_wave_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
+func _get_startup_intro_targets() -> Dictionary:
 	var on_title_screen: bool = _title_screen_container != null and _title_screen_container.visible
-	var title_node: Control = _hero_title_label if on_title_screen else _browser_header_label
-	var primary_node: Control = _hero_play_button if on_title_screen else _tabs_row
-	var secondary_node: Control = _hero_subtitle_label if on_title_screen else _content_sheet_panel
-
-	var title_base_y: float = 0.0
-	if title_node != null:
-		title_base_y = title_node.position.y
-		title_node.pivot_offset = title_node.size * 0.5
-		title_node.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		title_node.scale = Vector2(0.94, 0.94)
-		title_node.position.y = title_base_y + STARTUP_INTRO_TITLE_OFFSET_Y_PX
-		var title_rect: Rect2 = title_node.get_global_rect()
-		_intro_wave_center = (title_rect.position + (title_rect.size * 0.5)) - global_position
-	else:
-		_intro_wave_center = Vector2(size.x * 0.5, size.y * 0.30)
-
-	if primary_node != null:
-		primary_node.pivot_offset = primary_node.size * 0.5
-		primary_node.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		primary_node.scale = Vector2(0.94, 0.94)
-
-	if secondary_node != null:
-		secondary_node.modulate = Color(1.0, 1.0, 1.0, 0.0)
-
-	call_deferred(&"_launch_startup_intro_tween", title_node, title_base_y, primary_node, secondary_node)
+	return {
+		"title": _hero_title_label if on_title_screen else _browser_header_label,
+		"primary": _hero_play_button if on_title_screen else _tabs_row,
+		"secondary": _hero_subtitle_label if on_title_screen else _content_sheet_panel,
+	}
 
 
-func _launch_startup_intro_tween(
-	p_title_node: Control,
-	p_title_base_y: float,
-	p_primary_node: Control,
-	p_secondary_node: Control
-) -> void:
-	if not _is_playing_startup_intro or not is_inside_tree():
-		return
-
-	var tree: SceneTree = get_tree()
-	if tree != null:
-		await tree.process_frame
-	if not _is_playing_startup_intro or not is_inside_tree():
-		return
-
-	_intro_tween = create_tween()
-	_intro_tween.set_parallel(true)
-
-	# 1. Dark veil fade-out (0.00s -> 0.80s)
-	if _intro_veil_rect != null:
-		_intro_tween.tween_property(
-			_intro_veil_rect,
-			"modulate:a",
-			0.0,
-			STARTUP_INTRO_VEIL_SEC
-		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# 2. Title / logo progressive reveal with subtle scale & lift (0.36s -> 1.56s)
-	if p_title_node != null:
-		_intro_tween.tween_property(
-			p_title_node,
-			"modulate:a",
-			1.0,
-			STARTUP_INTRO_TITLE_DURATION_SEC
-		).set_delay(STARTUP_INTRO_TITLE_DELAY_SEC).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-		_intro_tween.tween_property(
-			p_title_node,
-			"scale",
-			Vector2.ONE,
-			STARTUP_INTRO_TITLE_DURATION_SEC
-		).set_delay(STARTUP_INTRO_TITLE_DELAY_SEC).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-		_intro_tween.tween_property(
-			p_title_node,
-			"position:y",
-			p_title_base_y,
-			STARTUP_INTRO_TITLE_DURATION_SEC
-		).set_delay(STARTUP_INTRO_TITLE_DELAY_SEC).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-
-	# 3. Subtle expanding circular neon "boom" wave centered on title (0.56s -> 2.00s)
-	_intro_tween.tween_method(
-		_set_intro_wave_progress,
-		0.0,
-		1.0,
-		STARTUP_INTRO_WAVE_SEC
-	).set_delay(STARTUP_INTRO_WAVE_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# 4. Primary action / tabs row reveal (1.08s -> 2.16s)
-	if p_primary_node != null:
-		_intro_tween.tween_property(
-			p_primary_node,
-			"modulate:a",
-			1.0,
-			STARTUP_INTRO_PRIMARY_DURATION_SEC
-		).set_delay(STARTUP_INTRO_PRIMARY_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_intro_tween.tween_property(
-			p_primary_node,
-			"scale",
-			Vector2.ONE,
-			STARTUP_INTRO_PRIMARY_DURATION_SEC
-		).set_delay(STARTUP_INTRO_PRIMARY_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# 5. Secondary elements / subtitle / content sheet reveal (1.64s -> 3.00s)
-	if p_secondary_node != null:
-		_intro_tween.tween_property(
-			p_secondary_node,
-			"modulate:a",
-			1.0,
-			STARTUP_INTRO_TOTAL_SEC - STARTUP_INTRO_SECONDARY_DELAY_SEC
-		).set_delay(STARTUP_INTRO_SECONDARY_DELAY_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	# Guarantee exact 3.00s total duration even if secondary node is absent
-	_intro_tween.tween_interval(STARTUP_INTRO_TOTAL_SEC)
-	_intro_tween.chain().tween_callback(_finish_startup_intro)
-
-
-func _set_intro_wave_progress(p_progress: float) -> void:
-	_intro_wave_progress = clampf(p_progress, 0.0, 1.0)
-	if _intro_wave_fx != null:
-		_intro_wave_fx.queue_redraw()
-
-
-func _draw_intro_wave() -> void:
-	if _intro_wave_fx == null:
-		return
-	if _intro_wave_progress <= 0.001 or _intro_wave_progress >= 0.999:
-		return
-
-	var t: float = _intro_wave_progress
-	var fade: float = pow(1.0 - t, 1.65)
-	var base_radius: float = lerpf(24.0, 340.0, t)
-	var inner_radius: float = lerpf(12.0, 235.0, t)
-
-	# Soft radial bloom behind title at wave peak
-	var core_alpha: float = fade * 0.14
-	if core_alpha > 0.005:
-		_intro_wave_fx.draw_circle(
-			_intro_wave_center,
-			lerpf(42.0, 165.0, t),
-			Color(0.32, 0.92, 1.0, core_alpha)
-		)
-
-	# Outer glowing neon cyan ring + crisp core arc
-	_intro_wave_fx.draw_arc(
-		_intro_wave_center,
-		base_radius,
-		0.0,
-		TAU,
-		56,
-		Color(0.24, 0.88, 1.0, fade * 0.24),
-		lerpf(22.0, 6.0, t),
-		true
-	)
-	_intro_wave_fx.draw_arc(
-		_intro_wave_center,
-		base_radius,
-		0.0,
-		TAU,
-		56,
-		Color(0.68, 0.99, 1.0, fade * 0.62),
-		lerpf(4.2, 1.4, t),
-		true
-	)
-
-	# Subtle secondary magenta/violet harmonic ring
-	_intro_wave_fx.draw_arc(
-		_intro_wave_center,
-		inner_radius,
-		0.0,
-		TAU,
-		48,
-		Color(0.78, 0.42, 1.0, fade * 0.30),
-		lerpf(6.0, 1.8, t),
-		true
-	)
-
-
-func _finish_startup_intro() -> void:
-	_is_playing_startup_intro = false
-	_intro_wave_progress = 1.0
-	_intro_tween = null
-
+func _on_startup_intro_finished() -> void:
 	var revealed_nodes: Array[Control] = [
 		_hero_title_label,
 		_hero_subtitle_label,
@@ -2435,20 +1623,13 @@ func _finish_startup_intro() -> void:
 	if _safe_container != null:
 		apply_hud_safe_rect(Rect2(_safe_container.position, _safe_container.size))
 
-	if _intro_overlay != null:
-		var overlay_to_free: Control = _intro_overlay
-		_intro_overlay = null
-		_intro_veil_rect = null
-		_intro_wave_fx = null
-		overlay_to_free.queue_free()
-
 
 func get_last_launch_sequence() -> Array[String]:
 	return _last_launch_sequence
 
 
 func _on_play_button_pressed() -> void:
-	if _is_launching or _is_processing_song or _is_playing_startup_intro:
+	if _is_launching or _is_processing_song or is_playing_startup_intro():
 		return
 	_is_launching = true
 	_is_processing_song = true
@@ -3377,105 +2558,47 @@ func _on_exit_confirm_quit_pressed() -> void:
 
 
 static func get_local_app_version() -> String:
-	if _cached_local_app_version.is_empty():
-		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.0")).strip_edges()
-		if raw_ver.begins_with("v") or raw_ver.begins_with("V"):
-			raw_ver = raw_ver.substr(1)
-		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.0"
-	return _cached_local_app_version
+	return ReleaseNotesController.get_local_app_version()
 
 
 static func parse_semver_tuple(p_version_text: String) -> PackedInt32Array:
-	var cleaned: String = p_version_text.strip_edges()
-	if cleaned.begins_with("v") or cleaned.begins_with("V"):
-		cleaned = cleaned.substr(1)
-	var dash_idx: int = cleaned.find("-")
-	if dash_idx >= 0:
-		cleaned = cleaned.substr(0, dash_idx)
-	var plus_idx: int = cleaned.find("+")
-	if plus_idx >= 0:
-		cleaned = cleaned.substr(0, plus_idx)
-
-	var parts: PackedStringArray = cleaned.split(".", false)
-	var result: PackedInt32Array = PackedInt32Array([0, 0, 0])
-	for i: int in range(mini(3, parts.size())):
-		var seg: String = parts[i].strip_edges()
-		if seg.is_valid_int():
-			result[i] = maxi(0, seg.to_int())
-	return result
+	return ReleaseNotesController.parse_semver_tuple(p_version_text)
 
 
 static func compare_semver(p_version_a: String, p_version_b: String) -> int:
-	var a: PackedInt32Array = parse_semver_tuple(p_version_a)
-	var b: PackedInt32Array = parse_semver_tuple(p_version_b)
-	for i: int in range(3):
-		if a[i] > b[i]:
-			return 1
-		if a[i] < b[i]:
-			return -1
-	return 0
+	return ReleaseNotesController.compare_semver(p_version_a, p_version_b)
 
 
 static func is_remote_version_newer(p_remote_tag: String, p_local_version: String) -> bool:
-	return compare_semver(p_remote_tag, p_local_version) > 0
+	return ReleaseNotesController.is_remote_version_newer(p_remote_tag, p_local_version)
 
 
 static func normalize_release_tag(p_tag_or_version: String) -> String:
-	var cleaned: String = p_tag_or_version.strip_edges()
-	if cleaned.is_empty():
-		return ""
-	if cleaned.begins_with("v") or cleaned.begins_with("V"):
-		return "v" + cleaned.substr(1)
-	return "v" + cleaned
+	return ReleaseNotesController.normalize_release_tag(p_tag_or_version)
 
 
 func load_release_read_state() -> void:
-	last_read_release_tag = ""
-	if release_state_settings_path.is_empty():
-		return
-	var cfg: ConfigFile = ConfigFile.new()
-	var err: Error = cfg.load(release_state_settings_path)
-	if err == OK:
-		last_read_release_tag = str(
-			cfg.get_value(RELEASE_STATE_SECTION, RELEASE_STATE_KEY_LAST_READ, "")
-		).strip_edges()
+	_release_notes_ctrl.settings_path = release_state_settings_path
+	_release_notes_ctrl.load_read_state()
 	_queue_redraw_release_bells()
 
 
 func save_release_read_state() -> void:
-	if release_state_settings_path.is_empty():
-		return
-	var cfg: ConfigFile = ConfigFile.new()
-	cfg.load(release_state_settings_path)
-	cfg.set_value(RELEASE_STATE_SECTION, RELEASE_STATE_KEY_LAST_READ, last_read_release_tag)
-	cfg.save(release_state_settings_path)
-
-
-func _refresh_release_unread_cache() -> void:
-	var local_ver: String = get_local_app_version()
-	var active_tag: String = normalize_release_tag(local_ver)
-	if not _remote_release_tag.is_empty() and compare_semver(_remote_release_tag, local_ver) >= 0:
-		active_tag = normalize_release_tag(_remote_release_tag)
-	_cached_active_release_tag = active_tag
-	_cached_has_unread_release = (not active_tag.is_empty()) and (last_read_release_tag != active_tag)
-	_release_unread_cache_dirty = false
+	_release_notes_ctrl.settings_path = release_state_settings_path
+	_release_notes_ctrl.save_read_state()
 
 
 func get_active_release_tag() -> String:
-	if _release_unread_cache_dirty or _cached_active_release_tag.is_empty():
-		_refresh_release_unread_cache()
-	return _cached_active_release_tag
+	return _release_notes_ctrl.get_active_release_tag()
 
 
 func has_unread_release_notes() -> bool:
-	if _release_unread_cache_dirty:
-		_refresh_release_unread_cache()
-	return _cached_has_unread_release
+	return _release_notes_ctrl.has_unread_release_notes()
 
 
 func mark_current_release_as_read() -> void:
-	last_read_release_tag = get_active_release_tag()
-	save_release_read_state()
+	_release_notes_ctrl.settings_path = release_state_settings_path
+	_release_notes_ctrl.mark_current_as_read()
 	_queue_redraw_release_bells()
 	close_release_notes_modal()
 
@@ -3488,22 +2611,15 @@ func _queue_redraw_release_bells() -> void:
 
 
 func has_remote_update_available() -> bool:
-	return _has_remote_update
+	return _release_notes_ctrl.has_remote_update_available()
 
 
 static func resolve_release_page_url(p_raw_html_url: String) -> String:
-	var candidate: String = p_raw_html_url.strip_edges()
-	if (
-		not candidate.is_empty()
-		and (candidate.begins_with("https://") or candidate.begins_with("http://"))
-		and not candidate.contains("/releases/download/")
-	):
-		return candidate
-	return GITHUB_LATEST_RELEASE_PAGE_URL
+	return ReleaseNotesController.resolve_release_page_url(p_raw_html_url)
 
 
 func get_remote_release_page_url() -> String:
-	return resolve_release_page_url(_remote_release_page_url)
+	return _release_notes_ctrl.get_remote_release_page_url()
 
 
 func get_remote_apk_download_url() -> String:
@@ -3528,7 +2644,7 @@ func is_release_notes_modal_open() -> bool:
 
 func open_release_notes_modal() -> void:
 	_ensure_ui_nodes()
-	if _is_launching or _is_processing_song or _is_playing_startup_intro or _is_showing_photosensitivity_warning:
+	if _is_launching or _is_processing_song or is_playing_startup_intro() or is_showing_photosensitivity_warning():
 		return
 	_refresh_release_notes_modal_content()
 	if _release_modal_backdrop != null:
@@ -3544,17 +2660,7 @@ func close_release_notes_modal() -> void:
 
 
 func apply_release_payload_dict(p_payload: Dictionary) -> void:
-	var remote_tag: String = str(p_payload.get("tag_name", "")).strip_edges()
-	var remote_body: String = str(p_payload.get("body", "")).strip_edges()
-	var raw_html_url: String = str(p_payload.get("html_url", "")).strip_edges()
-
-	var local_ver: String = get_local_app_version()
-	_remote_release_tag = remote_tag
-	_remote_release_body = remote_body
-	_remote_release_page_url = resolve_release_page_url(raw_html_url)
-	_has_remote_update = (not remote_tag.is_empty()) and is_remote_version_newer(remote_tag, local_ver)
-	_release_unread_cache_dirty = true
-
+	_release_notes_ctrl.apply_payload_dict(p_payload)
 	_queue_redraw_release_bells()
 	_refresh_release_notes_modal_content()
 
@@ -3597,146 +2703,33 @@ func _on_release_http_completed(
 
 
 func _refresh_release_notes_modal_content() -> void:
-	var local_ver: String = get_local_app_version()
+	var vm: Dictionary = _release_notes_ctrl.build_modal_view_model()
 	if _release_welcome_title_label != null:
-		_release_welcome_title_label.text = RELEASE_WELCOME_TITLE_FMT % local_ver
+		_release_welcome_title_label.text = str(vm.get("welcome_title", ""))
 	if _release_welcome_body_label != null:
-		_release_welcome_body_label.text = RELEASE_WELCOME_GUIDE_TEXT
-
-	var display_tag: String = _remote_release_tag
-	if not display_tag.is_empty() and not display_tag.begins_with("v") and not display_tag.begins_with("V"):
-		display_tag = "v" + display_tag
+		_release_welcome_body_label.text = str(vm.get("welcome_body", ""))
 
 	if _release_notes_heading_label != null:
-		if _has_remote_update and not display_tag.is_empty():
-			_release_notes_heading_label.text = "NUEVA ACTUALIZACIÓN DISPONIBLE (%s)" % display_tag
-			_release_notes_heading_label.add_theme_color_override("font_color", COLOR_TEXT_GOLD)
-		else:
-			var label_tag: String = display_tag if not display_tag.is_empty() else ("v" + local_ver)
-			_release_notes_heading_label.text = "NOTAS DE LA VERSIÓN (%s)" % label_tag
-			_release_notes_heading_label.add_theme_color_override("font_color", COLOR_TEXT_ACCENT)
+		_release_notes_heading_label.text = str(vm.get("heading_text", ""))
+		var is_update: bool = vm.get("is_update_heading", false) as bool
+		_release_notes_heading_label.add_theme_color_override(
+			"font_color",
+			COLOR_TEXT_GOLD if is_update else COLOR_TEXT_ACCENT
+		)
 
 	if _release_notes_body_label != null:
-		var raw_notes: String = _remote_release_body if not _remote_release_body.is_empty() else DEFAULT_RELEASE_NOTES_SUMMARY
-		_release_notes_body_label.text = _markdown_to_bbcode(raw_notes)
+		_release_notes_body_label.text = str(vm.get("notes_bbcode", ""))
 
 	if _release_download_button != null:
-		var can_download: bool = _has_remote_update and not get_remote_release_page_url().is_empty()
-		_release_download_button.visible = can_download
+		_release_download_button.visible = vm.get("can_download", false) as bool
 
 
 static func _markdown_to_bbcode(p_markdown: String) -> String:
-	if p_markdown.is_empty():
-		return ""
-	var normalized: String = p_markdown.replace("\r\n", "\n").replace("\r", "\n")
-	# Escape literal brackets first to prevent accidental BBCode tag injection
-	normalized = normalized.replace("[", "[lb]")
-
-	var raw_lines: PackedStringArray = normalized.split("\n", true)
-	var out_lines: PackedStringArray = PackedStringArray()
-	out_lines.resize(raw_lines.size())
-
-	for i: int in range(raw_lines.size()):
-		var raw_line: String = raw_lines[i].strip_edges(false, true)
-		var trimmed: String = raw_line.strip_edges(true, true)
-		if trimmed.is_empty():
-			out_lines[i] = ""
-			continue
-
-		if trimmed.begins_with("### "):
-			out_lines[i] = "[b][color=#7ce8ff]%s[/color][/b]" % _convert_inline_markdown(trimmed.substr(4).strip_edges())
-		elif trimmed.begins_with("## "):
-			out_lines[i] = "[b][color=#7ce8ff]%s[/color][/b]" % _convert_inline_markdown(trimmed.substr(3).strip_edges())
-		elif trimmed.begins_with("# "):
-			out_lines[i] = "[b][color=#7ce8ff]%s[/color][/b]" % _convert_inline_markdown(trimmed.substr(2).strip_edges())
-		elif trimmed.begins_with("- ") or trimmed.begins_with("* "):
-			var lead_len: int = raw_line.length() - raw_line.lstrip(" \t").length()
-			var indent_prefix: String = raw_line.substr(0, lead_len)
-			var item_text: String = trimmed.substr(2)
-			out_lines[i] = "%s• %s" % [indent_prefix, _convert_inline_markdown(item_text)]
-		else:
-			out_lines[i] = _convert_inline_markdown(raw_line)
-
-	var result: String = "\n".join(out_lines)
-	while result.contains("\n\n\n"):
-		result = result.replace("\n\n\n", "\n\n")
-	return result.strip_edges()
-
-
-static func _convert_inline_markdown(p_line: String) -> String:
-	if p_line.is_empty():
-		return ""
-	var out: String = ""
-	var cursor: int = 0
-	var length: int = p_line.length()
-
-	while cursor < length:
-		var tick_open: int = p_line.find("`", cursor)
-		if tick_open < 0:
-			out += _convert_markdown_emphasis(p_line.substr(cursor))
-			break
-		var tick_close: int = p_line.find("`", tick_open + 1)
-		if tick_close < 0:
-			out += _convert_markdown_emphasis(p_line.substr(cursor))
-			break
-		if tick_open > cursor:
-			out += _convert_markdown_emphasis(p_line.substr(cursor, tick_open - cursor))
-		var code_inner: String = p_line.substr(tick_open + 1, tick_close - tick_open - 1)
-		if code_inner.is_empty():
-			out += "``"
-		else:
-			out += "[color=#ffd166]%s[/color]" % code_inner
-		cursor = tick_close + 1
-
-	return out
-
-
-static func _convert_markdown_emphasis(p_text: String) -> String:
-	var with_bold: String = _replace_markdown_delim(p_text, "**", "[b]", "[/b]", false)
-	return _replace_markdown_delim(with_bold, "*", "[i]", "[/i]", true)
-
-
-static func _replace_markdown_delim(
-	p_text: String,
-	p_delim: String,
-	p_open_tag: String,
-	p_close_tag: String,
-	p_reject_edge_spaces: bool
-) -> String:
-	if not p_text.contains(p_delim):
-		return p_text
-	var dlen: int = p_delim.length()
-	var out: String = ""
-	var cursor: int = 0
-	var length: int = p_text.length()
-
-	while cursor < length:
-		var open_idx: int = p_text.find(p_delim, cursor)
-		if open_idx < 0:
-			out += p_text.substr(cursor)
-			break
-		var close_idx: int = p_text.find(p_delim, open_idx + dlen)
-		if close_idx < 0:
-			out += p_text.substr(cursor)
-			break
-		var inner: String = p_text.substr(open_idx + dlen, close_idx - open_idx - dlen)
-		var valid_inner: bool = not inner.is_empty()
-		if valid_inner and p_reject_edge_spaces:
-			if inner.begins_with(" ") or inner.ends_with(" ") or inner.begins_with("\t") or inner.ends_with("\t"):
-				valid_inner = false
-		if valid_inner:
-			out += p_text.substr(cursor, open_idx - cursor)
-			out += p_open_tag + inner + p_close_tag
-			cursor = close_idx + dlen
-		else:
-			out += p_text.substr(cursor, (open_idx + dlen) - cursor)
-			cursor = open_idx + dlen
-
-	return out
+	return ReleaseNotesController.markdown_to_bbcode(p_markdown)
 
 
 func _on_release_bell_pressed() -> void:
-	if _is_launching or _is_processing_song or _is_playing_startup_intro or _is_showing_photosensitivity_warning:
+	if _is_launching or _is_processing_song or is_playing_startup_intro() or is_showing_photosensitivity_warning():
 		return
 	open_release_notes_modal()
 
@@ -3956,67 +2949,11 @@ func _sync_live_audio_monitoring() -> void:
 
 
 func _format_song_display_title(p_raw_path: String) -> String:
-	var normalized: String = p_raw_path.strip_edges().replace("\\", "/")
-	var decoded_full: String = normalized.uri_decode().uri_decode()
-	var lower_full: String = decoded_full.to_lower()
-	var doc_marker_idx: int = lower_full.rfind("/document/")
-	var segment: String = decoded_full.substr(doc_marker_idx + 10) if doc_marker_idx >= 0 else decoded_full
-
-	var saf_prefixes: PackedStringArray = PackedStringArray([
-		"document:",
-		"primary:music/",
-		"primary:download/",
-		"primary:downloads/",
-		"primary:",
-		"audio:",
-	])
-	var stripped_prefix: bool = true
-	while stripped_prefix:
-		stripped_prefix = false
-		var trimmed: String = segment.strip_edges()
-		var low: String = trimmed.to_lower()
-		for i: int in range(saf_prefixes.size()):
-			var prefix: String = saf_prefixes[i]
-			if low.begins_with(prefix):
-				segment = trimmed.substr(prefix.length())
-				stripped_prefix = true
-				break
-
-	var file_part: String = segment.get_file()
-	if file_part.is_empty():
-		file_part = segment
-	var colon_idx: int = file_part.rfind(":")
-	if colon_idx >= 0 and colon_idx < file_part.length() - 1:
-		file_part = file_part.substr(colon_idx + 1)
-
-	var ext_lower: String = file_part.get_extension().to_lower()
-	var known_audio_ext: bool = (
-		SUPPORTED_AUDIO_EXTENSIONS.has(ext_lower)
-		or AndroidAudioDecoder.is_decodable_extension(ext_lower)
-	)
-	var base_name: String = file_part.get_basename() if known_audio_ext else file_part
-	var cleaned: String = " ".join(base_name.replace("\t", " ").split(" ", false)).strip_edges()
-	return cleaned if not cleaned.is_empty() else "Pista"
+	return SongCatalogStore.format_song_display_title(p_raw_path)
 
 
 func _strip_trailing_content_hash(p_stem: String) -> String:
-	var trimmed: String = p_stem.strip_edges()
-	var underscore_idx: int = trimmed.rfind("_")
-	if underscore_idx <= 0:
-		return trimmed
-	var suffix: String = trimmed.substr(underscore_idx + 1)
-	if suffix.length() != 12:
-		return trimmed
-	for i: int in range(12):
-		var code: int = suffix.unicode_at(i)
-		var is_hex: bool = (
-			(code >= 48 and code <= 57)
-			or (code >= 97 and code <= 102)
-			or (code >= 65 and code <= 70)
-		)
-		if not is_hex:
-			return trimmed
-	return trimmed.substr(0, underscore_idx)
+	return SongCatalogStore.strip_trailing_content_hash(p_stem)
 
 
 func _resolve_imported_song_title(
@@ -4024,87 +2961,18 @@ func _resolve_imported_song_title(
 	p_audio_bytes: PackedByteArray = PackedByteArray(),
 	p_persisted_file_path: String = ""
 ) -> String:
-	# Priority 1: Binary metadata tags (ID3v2 / ID3v1 / Vorbis Comments)
-	var meta_title: String = ""
-	if not p_audio_bytes.is_empty():
-		meta_title = AudioAnalyzer.extract_audio_metadata_title(p_audio_bytes)
-	elif not p_persisted_file_path.is_empty():
-		meta_title = AudioAnalyzer.extract_audio_metadata_title_from_file(p_persisted_file_path)
-	if not meta_title.is_empty():
-		return meta_title
-
-	# Priority 2: Clean URI/filename title as long as it is NOT purely numeric
-	var uri_title: String = _format_song_display_title(p_raw_source_path)
-	var stem_candidate: String = _strip_trailing_content_hash(uri_title)
-	if not stem_candidate.is_empty() and stem_candidate != "Pista" and not stem_candidate.is_valid_int():
-		return uri_title
-
-	# Priority 3: Purely numeric MediaStore ID (e.g. "1000009633") -> "Pista Importada #<ID>"
-	if stem_candidate.is_valid_int():
-		return "Pista Importada #%s" % stem_candidate
-
-	return "Pista Importada"
+	return SongCatalogStore.resolve_imported_song_title(
+		p_raw_source_path,
+		p_audio_bytes,
+		p_persisted_file_path
+	)
 
 
 func _reload_all_track_lists() -> void:
-	_song_entries.clear()
-	_imported_entries.clear()
-
-	var seen_songs: Dictionary = {}
-	_song_entries.append({
-		"is_demo": true,
-		"song_key": ChartCacheRepository.BUILTIN_DEMO_SONG_KEY,
-		"audio_path": "",
-		"title": "Demo Integrada (128 BPM)",
-		"title_resolved": true,
-		"source_tag": "DEMO",
-	})
-	seen_songs[ChartCacheRepository.BUILTIN_DEMO_SONG_KEY] = true
-
-	var bundled_paths: PackedStringArray = _scan_bundled_songs()
-	for i: int in range(bundled_paths.size()):
-		var song_path: String = bundled_paths[i]
-		var song_key: String = ChartCacheRepository.normalize_song_key(song_path)
-		if not seen_songs.has(song_key):
-			seen_songs[song_key] = true
-			_song_entries.append({
-				"is_demo": false,
-				"song_key": song_key,
-				"audio_path": song_path,
-				"title": _format_song_display_title(song_path),
-				"title_resolved": true,
-				"source_tag": "LOCAL",
-			})
-
-	var seen_imported: Dictionary = {}
-	var persisted_entries: Array[Dictionary] = _load_imported_catalog_entries()
-	var titles_upgraded: Dictionary = {}
-	for j: int in range(persisted_entries.size()):
-		var item: Dictionary = persisted_entries[j]
-		var item_path: String = str(item.get("audio_path", "")).strip_edges()
-		if item_path.is_empty() or not FileAccess.file_exists(item_path):
-			continue
-		var item_key: String = str(item.get("song_key", "")).strip_edges()
-		if item_key.is_empty():
-			item_key = ChartCacheRepository.normalize_song_key(item_path)
-		if not seen_imported.has(item_key):
-			seen_imported[item_key] = true
-			var stored_title: String = str(item.get("title", "")).strip_edges()
-			var title_source: String = stored_title if not stored_title.is_empty() else item_path
-			var final_title: String = _resolve_imported_song_title(title_source, PackedByteArray(), item_path)
-			if final_title != stored_title:
-				titles_upgraded[item_key] = final_title
-			_imported_entries.append({
-				"is_demo": false,
-				"song_key": item_key,
-				"audio_path": item_path,
-				"title": final_title,
-				"title_resolved": true,
-				"source_tag": "IMPORTADA",
-			})
-
-	if not titles_upgraded.is_empty():
-		_update_persisted_imported_titles(titles_upgraded)
+	_sync_catalog_store_paths()
+	var snapshot: Dictionary = _catalog_store.build_catalog_snapshot()
+	_song_entries = snapshot.get("song_entries", []) as Array[Dictionary]
+	_imported_entries = snapshot.get("imported_entries", []) as Array[Dictionary]
 
 	if _selected_entry.is_empty() and not _song_entries.is_empty():
 		_selected_entry = _song_entries[0].duplicate()
@@ -4114,97 +2982,17 @@ func _reload_all_track_lists() -> void:
 
 
 func _update_persisted_imported_titles(p_upgraded_titles: Dictionary) -> void:
-	if p_upgraded_titles.is_empty() or not FileAccess.file_exists(_recent_tracks_path):
-		return
-	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(_recent_tracks_path) != OK:
-		return
-	var titles_map: Dictionary = {}
-	var raw_titles: Variant = cfg.get_value("recent_meta", "titles", {})
-	if raw_titles is Dictionary:
-		titles_map = (raw_titles as Dictionary).duplicate()
-	for raw_key: Variant in p_upgraded_titles:
-		var k: String = str(raw_key)
-		titles_map[k] = str(p_upgraded_titles[raw_key])
-	cfg.set_value("recent_meta", "titles", titles_map)
-	cfg.save(_recent_tracks_path)
+	_sync_catalog_store_paths()
+	_catalog_store.update_persisted_imported_titles(p_upgraded_titles)
 
 
 func _scan_bundled_songs() -> PackedStringArray:
-	var found: Array[String] = []
-	var seen: Dictionary = {}
-	var dir: DirAccess = DirAccess.open(SONGS_DIR_PATH)
-	if dir != null:
-		dir.list_dir_begin()
-		var entry: String = dir.get_next()
-		while not entry.is_empty():
-			if not dir.current_is_dir() and not entry.begins_with("."):
-				var cleaned: String = entry
-				if cleaned.ends_with(".import"):
-					cleaned = cleaned.trim_suffix(".import")
-				elif cleaned.ends_with(".remap"):
-					cleaned = cleaned.trim_suffix(".remap")
-				var ext: String = cleaned.get_extension().to_lower()
-				if SUPPORTED_AUDIO_EXTENSIONS.has(ext):
-					var full_path: String = "%s/%s" % [SONGS_DIR_PATH, cleaned]
-					if not seen.has(full_path):
-						seen[full_path] = true
-						found.append(full_path)
-			entry = dir.get_next()
-		dir.list_dir_end()
-
-	found.sort()
-	return PackedStringArray(found)
+	return SongCatalogStore.scan_bundled_songs()
 
 
 func _load_imported_catalog_entries() -> Array[Dictionary]:
-	var entries: Array[Dictionary] = []
-	if not FileAccess.file_exists(_recent_tracks_path):
-		return entries
-
-	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(_recent_tracks_path) != OK:
-		return entries
-
-	var raw_paths: Variant = cfg.get_value("recent", "paths", PackedStringArray())
-	var titles_map: Dictionary = {}
-	var raw_titles: Variant = cfg.get_value("recent_meta", "titles", {})
-	if raw_titles is Dictionary:
-		titles_map = raw_titles as Dictionary
-
-	var keys_map: Dictionary = {}
-	var raw_keys: Variant = cfg.get_value("recent_meta", "song_keys", {})
-	if raw_keys is Dictionary:
-		keys_map = raw_keys as Dictionary
-
-	var path_list: Array[String] = []
-	if raw_paths is PackedStringArray:
-		var packed: PackedStringArray = raw_paths as PackedStringArray
-		for i: int in range(packed.size()):
-			var p: String = packed[i].strip_edges()
-			if not p.is_empty():
-				path_list.append(p)
-	elif raw_paths is Array:
-		var arr: Array = raw_paths as Array
-		for i: int in range(arr.size()):
-			var p: String = str(arr[i]).strip_edges()
-			if not p.is_empty():
-				path_list.append(p)
-
-	for idx: int in range(path_list.size()):
-		var audio_path: String = path_list[idx]
-		var norm_path: String = ChartCacheRepository.normalize_song_key(audio_path)
-		var song_key: String = str(keys_map.get(norm_path, norm_path)).strip_edges()
-		if song_key.is_empty():
-			song_key = norm_path
-		var title: String = str(titles_map.get(song_key, titles_map.get(norm_path, ""))).strip_edges()
-		entries.append({
-			"audio_path": audio_path,
-			"song_key": song_key,
-			"title": title,
-		})
-
-	return entries
+	_sync_catalog_store_paths()
+	return _catalog_store.load_imported_catalog_entries()
 
 
 func _save_recent_track(
@@ -4212,42 +3000,8 @@ func _save_recent_track(
 	p_display_title: String = "",
 	p_song_key: String = ""
 ) -> void:
-	var existing_entries: Array[Dictionary] = _load_imported_catalog_entries()
-	var target_norm: String = ChartCacheRepository.normalize_song_key(p_audio_path)
-	var target_key: String = p_song_key.strip_edges() if not p_song_key.strip_edges().is_empty() else target_norm
-	var target_title: String = p_display_title.strip_edges() if not p_display_title.strip_edges().is_empty() else _format_song_display_title(p_audio_path)
-
-	var updated_paths: Array[String] = [p_audio_path]
-	var updated_titles: Dictionary = {}
-	var updated_keys: Dictionary = {}
-	updated_titles[target_key] = target_title
-	updated_keys[target_norm] = target_key
-
-	for i: int in range(existing_entries.size()):
-		var entry: Dictionary = existing_entries[i]
-		var item_path: String = str(entry.get("audio_path", "")).strip_edges()
-		if item_path.is_empty():
-			continue
-		var item_norm: String = ChartCacheRepository.normalize_song_key(item_path)
-		var item_key: String = str(entry.get("song_key", item_norm)).strip_edges()
-		if item_key.is_empty():
-			item_key = item_norm
-		if item_norm != target_norm and item_key != target_key and updated_paths.size() < MAX_RECENT_TRACKS:
-			updated_paths.append(item_path)
-			updated_keys[item_norm] = item_key
-			var existing_title: String = str(entry.get("title", "")).strip_edges()
-			if not existing_title.is_empty():
-				updated_titles[item_key] = existing_title
-
-	var parent_dir: String = _recent_tracks_path.get_base_dir()
-	if not parent_dir.is_empty() and parent_dir != "user://":
-		DirAccess.make_dir_recursive_absolute(parent_dir)
-
-	var cfg: ConfigFile = ConfigFile.new()
-	cfg.set_value("recent", "paths", PackedStringArray(updated_paths))
-	cfg.set_value("recent_meta", "titles", updated_titles)
-	cfg.set_value("recent_meta", "song_keys", updated_keys)
-	cfg.save(_recent_tracks_path)
+	_sync_catalog_store_paths()
+	_catalog_store.save_recent_track(p_audio_path, p_display_title, p_song_key)
 
 
 func _rebuild_songs_list_ui() -> void:
