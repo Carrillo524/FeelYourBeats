@@ -40,7 +40,7 @@
   - `MULTI_BAND_MIN_HZ: float = 32.0`
   - `MULTI_BAND_MAX_HZ: float = 12800.0`
 - **Bandas logarítmicas:** bordes precalculados una sola vez como progresión geométrica $f_k = f_{\min} \cdot (f_{\max}/f_{\min})^{k / 16}$ para $k \in [0..16]$.
-- **Compensación perceptual:** ganancia suave creciente desde graves (`~0.92`) hacia agudos (`~1.38`) + compresión ligera (`pow(v, 0.88)`) para evitar que solo se levante el centro y los flancos queden planos.
+- **Compensación perceptual:** lectura `MAGNITUDE_AVERAGE` por banda logarítmica con ganancia suave creciente desde graves (`~0.88`) hacia agudos (`~1.24`) y curva `pow(v, 1.05)` para evitar que mezclas densas (EDM/Dubstep con *supersaws* y *leads* constantes) saturen todas las bandas al `1.0`.
 - **Integración con compuerta de silencio:** si `not is_audio_present()`, el buffer emitido contiene `0.0` en todas las bandas.
 - **API pública:**
   - `signal spectrum_bands_updated(bands: PackedFloat32Array)`
@@ -58,7 +58,7 @@
   - Las `16` bandas (`0..15`, graves → agudos) se reflejan horizontalmente desde `x = width * 0.5`:
     - Banda `0` (sub-graves) en el centro (`x = 0.5 * w`).
     - Bandas `1..15` hacia la derecha (`0.5 * w .. w`) y reflejadas exactamente hacia la izquierda (`0.5 * w .. 0.0`).
-  - Se aplica un **levantamiento musical dinámico del cuerpo** (`pow(band, 0.80) * 0.86 + mean_band * 0.24 * audio_activity_weight`) que eleva de forma equilibrada picos, valles y faldas durante la música (convergiendo exactamente a `0.0` en silencio), **2 pasadas de suavizado Gaussiano simétrico de 5 puntos** (`[0.10, 0.22, 0.36, 0.22, 0.10]`) sobre el perfil espejado de `31` puntos y una atenuación suave (`smoothstep` a `0.62`) sobre las últimas `3` bandas exteriores para mantener las faldas elevadas sin cortes bruscos.
+  - Se aplica un **realce musical adaptativo anti-meseta** (`density_factor = smoothstep(0.48, 0.82, mean_band)` + contraste relativo a la media + techo suave `tanh` sobre `0.76`) que eleva picos, valles y faldas en pistas dinámicas y preserva el relieve vivo en pistas EDM densas sin aplastarse en una meseta (convergiendo exactamente a `0.0` en silencio), **2 pasadas de suavizado Gaussiano simétrico de 5 puntos** (`[0.10, 0.22, 0.36, 0.22, 0.10]`) sobre el perfil espejado de `31` puntos y una atenuación suave (`smoothstep` a `0.62`) sobre las últimas `3` bandas exteriores.
   - Los `31` puntos de control simétricos se interpolan mediante **Catmull-Rom** (`4` subdivisiones por tramo → `121` puntos finales en buffers preasignados, 0 alocaciones por frame).
 - **Adaptación a relación de aspecto (`_aspect_ratio = w / h`):**
   - `aspect_t = clampf((_aspect_ratio - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)`

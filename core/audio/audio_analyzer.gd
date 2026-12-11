@@ -168,7 +168,7 @@ func _init_multi_band_tables() -> void:
 		_multi_band_edges_hz[i] = MULTI_BAND_MIN_HZ * pow(ratio, frac)
 	for j: int in range(MULTI_BAND_COUNT):
 		var band_t: float = float(j) / float(maxi(1, MULTI_BAND_COUNT - 1))
-		_multi_band_weights[j] = lerpf(0.92, 1.38, pow(band_t, 0.78))
+		_multi_band_weights[j] = lerpf(0.88, 1.24, pow(band_t, 0.85))
 		_multi_band_energies[j] = 0.0
 
 
@@ -188,10 +188,10 @@ func _sample_multi_band_spectrum() -> void:
 		var mag_vec: Vector2 = _spectrum_instance.get_magnitude_for_frequency_range(
 			f_low,
 			f_high,
-			AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_MAX
+			AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_AVERAGE
 		)
 		var norm: float = _normalize_spectrum_magnitude(mag_vec.length())
-		var weighted: float = clampf(pow(norm, 0.88) * _multi_band_weights[i], 0.0, 1.0)
+		var weighted: float = clampf(pow(norm, 1.05) * _multi_band_weights[i], 0.0, 1.0)
 		_multi_band_energies[i] = weighted
 
 	spectrum_bands_updated.emit(_multi_band_energies)
