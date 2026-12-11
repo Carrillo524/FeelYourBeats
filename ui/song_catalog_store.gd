@@ -116,8 +116,12 @@ static func get_active_supported_audio_extensions() -> PackedStringArray:
 
 static func build_audio_file_dialog_filters() -> PackedStringArray:
 	if AndroidAudioDecoder.is_available():
-		return PackedStringArray(["*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio"])
-	return PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+		return PackedStringArray([
+			"*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio ; audio/*",
+		])
+	return PackedStringArray([
+		"*.mp3, *.ogg, *.wav ; Pistas de Audio ; audio/mpeg, audio/ogg, audio/wav, audio/x-wav",
+	])
 
 
 func import_external_track(p_source_path: String) -> Dictionary:
@@ -138,13 +142,18 @@ func import_external_track(p_source_path: String) -> Dictionary:
 	var allowed_exts: PackedStringArray = get_active_supported_audio_extensions()
 	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(header_bytes, cleaned)
 	if detected_ext.is_empty() or not allowed_exts.has(detected_ext):
+		var formats_hint: String = (
+			"MP3, OGG, WAV, M4A, AAC, OPUS o FLAC"
+			if AndroidAudioDecoder.is_available()
+			else "MP3, OGG Vorbis o WAV"
+		)
 		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(header_bytes, cleaned)
 		if not unsupported_codec.is_empty():
 			return {
 				"ok": false,
-				"error": "Formato %s no soportado por el motor (usa MP3, OGG Vorbis o WAV)." % unsupported_codec,
+				"error": "Formato %s no soportado por el motor (usa %s)." % [unsupported_codec, formats_hint],
 			}
-		return {"ok": false, "error": "Formato de audio no soportado (usa MP3, OGG Vorbis o WAV)."}
+		return {"ok": false, "error": "Formato de audio no soportado (usa %s)." % formats_hint}
 
 	var display_title: String = resolve_imported_song_title(cleaned, PackedByteArray(), cleaned)
 	var song_key: String = ChartCacheRepository.normalize_song_key(cleaned)
