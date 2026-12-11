@@ -58,11 +58,11 @@
   - Las `16` bandas (`0..15`, graves → agudos) se reflejan horizontalmente desde `x = width * 0.5`:
     - Banda `0` (sub-graves) en el centro (`x = 0.5 * w`).
     - Bandas `1..15` hacia la derecha (`0.5 * w .. w`) y reflejadas exactamente hacia la izquierda (`0.5 * w .. 0.0`).
-  - Se aplican **2 pasadas de suavizado Gaussiano simétrico de 5 puntos** (`[0.10, 0.22, 0.36, 0.22, 0.10]`) sobre el perfil espejado de `31` puntos y una atenuación suave (`smoothstep`) sobre las últimas `4` bandas exteriores para eliminar picos de sierra y cortes bruscos en los bordes.
+  - Se aplica un **levantamiento musical dinámico del cuerpo** (`pow(band, 0.80) * 0.86 + mean_band * 0.24 * audio_activity_weight`) que eleva de forma equilibrada picos, valles y faldas durante la música (convergiendo exactamente a `0.0` en silencio), **2 pasadas de suavizado Gaussiano simétrico de 5 puntos** (`[0.10, 0.22, 0.36, 0.22, 0.10]`) sobre el perfil espejado de `31` puntos y una atenuación suave (`smoothstep` a `0.62`) sobre las últimas `3` bandas exteriores para mantener las faldas elevadas sin cortes bruscos.
   - Los `31` puntos de control simétricos se interpolan mediante **Catmull-Rom** (`4` subdivisiones por tramo → `121` puntos finales en buffers preasignados, 0 alocaciones por frame).
 - **Adaptación a relación de aspecto (`_aspect_ratio = w / h`):**
   - `aspect_t = clampf((_aspect_ratio - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)`
-  - Altura máxima de pico relativa al alto actual del viewport: `lerpf(0.40, 0.46, aspect_t) * h`, anclada en el borde inferior (`y = h`) para enmarcar la parte baja sin invadir la zona superior de lectura de notas.
+  - Altura máxima de pico relativa al alto actual del viewport: `lerpf(0.48, 0.54, aspect_t) * h`, anclada en el borde inferior (`y = h`) para enmarcar la zona baja/media con valles y faldas elevados sin invadir la zona superior de lectura de notas.
   - Radios de blur escalados proporcionalmente a `scale_unit = clampf(minf(w, h) / 1080.0, 0.55, 1.35)` para verse igual de equilibrado en `1080×1920` (móvil 9:16) y `1920×1080` (PC 16:9 fullscreen).
 
 ### 4.2 Protección de Estética y Legibilidad (Anti-Jitter y Anti-Bleach-Out)

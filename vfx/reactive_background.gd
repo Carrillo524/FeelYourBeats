@@ -1224,7 +1224,7 @@ func get_polygon_max_height_ratio(p_bounds: Vector2 = Vector2.ZERO) -> float:
 	var bounds: Vector2 = p_bounds if (p_bounds.x > 1.0 and p_bounds.y > 1.0) else _resolve_draw_bounds()
 	var aspect: float = clampf(bounds.x / maxf(1.0, bounds.y), 0.25, 4.0)
 	var aspect_t: float = clampf((aspect - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)
-	return lerpf(0.40, 0.46, aspect_t)
+	return lerpf(0.48, 0.54, aspect_t)
 
 
 func get_polygon_glow_intensity() -> float:
@@ -1265,7 +1265,7 @@ func step_polygon(p_delta: float) -> void:
 
 	var release_rate: float = POLYGON_BAND_RELEASE_RATE if audible else POLYGON_BAND_SILENCE_RELEASE_RATE
 	var react_mult: float = _bg_config.get_reactivity_multiplier()
-	var height_gain: float = lerpf(0.72, 1.18, clampf((react_mult - 0.55) / 0.90, 0.0, 1.0))
+	var height_gain: float = lerpf(0.84, 1.28, clampf((react_mult - 0.55) / 0.90, 0.0, 1.0))
 
 	for i: int in range(POLYGON_HALF_BAND_COUNT):
 		var target_val: float = clampf(_polygon_target_bands[i] * height_gain, 0.0, 1.0) if audible else 0.0
@@ -2432,13 +2432,22 @@ func _rebuild_polygon_curve_geometry(p_bounds: Vector2) -> float:
 	var drop_factor: float = _compute_polygon_drop_factor()
 	var beat_lift: float = 1.0 + (_polygon_beat_boost * 0.14) + (drop_factor * 0.12)
 
-	# 1. Gentle outer edge taper over the last 4 bands so flanks flow smoothly into screen edges
+	# 1. Dynamic musical body lift (raises valleys & outer flanks proportionally to energy, stays 0.0 in silence)
+	var band_sum: float = 0.0
+	for s_i: int in range(POLYGON_HALF_BAND_COUNT):
+		band_sum += clampf(_polygon_smoothed_bands[s_i], 0.0, 1.0)
+	var mean_band: float = band_sum / float(maxi(1, POLYGON_HALF_BAND_COUNT))
+	var base_lift: float = clampf(mean_band * 0.24 * _audio_activity_weight, 0.0, 0.24)
+
+	# Gentle outer edge taper over the last 3 bands so flanks stay fuller without collapsing to 0
 	for i: int in range(POLYGON_HALF_BAND_COUNT):
 		var edge_taper: float = 1.0
 		var dist_from_end: int = (POLYGON_HALF_BAND_COUNT - 1) - i
-		if dist_from_end < 4:
-			edge_taper = lerpf(0.32, 1.0, smoothstep(0.0, 4.0, float(dist_from_end)))
-		_polygon_spatial_bands[i] = clampf(_polygon_smoothed_bands[i] * beat_lift * edge_taper, 0.0, 1.0)
+		if dist_from_end < 3:
+			edge_taper = lerpf(0.62, 1.0, smoothstep(0.0, 3.0, float(dist_from_end)))
+		var curved: float = pow(clampf(_polygon_smoothed_bands[i], 0.0, 1.0), 0.80)
+		var lifted: float = clampf((curved * 0.86) + base_lift, 0.0, 1.0)
+		_polygon_spatial_bands[i] = clampf(lifted * beat_lift * edge_taper, 0.0, 1.0)
 
 	# 2. Mirror symmetrically around center index (15): band 0 at center, bands 1..15 to left & right
 	var center_idx: int = POLYGON_HALF_BAND_COUNT - 1
