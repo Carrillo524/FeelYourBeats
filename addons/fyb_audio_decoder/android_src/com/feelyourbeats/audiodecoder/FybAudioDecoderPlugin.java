@@ -31,11 +31,22 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
 
     private static final String PLUGIN_NAME = "FybAudioDecoder";
     private static final long DECODE_TIMEOUT_US = 10_000L;
-    private static final int MAX_DURATION_SEC = 1200; // 20-minute safety cap
+    private static final int MAX_IDLE_ITERATIONS = 500;       // ~5s stall guard on corrupt streams
+    private static final long MAX_DECODE_WALL_MS = 45_000L;   // 45s hard wall-clock timeout
+    private static final int MAX_DURATION_SEC = 1200;         // 20-minute safety cap
     private static final int WAV_HEADER_SIZE = 44;
+    private static final int PCM_ENCODING_24BIT_PACKED = 21;  // AudioFormat.ENCODING_PCM_24BIT_PACKED (API 31+)
+    private static final int PCM_ENCODING_32BIT = 22;         // AudioFormat.ENCODING_PCM_32BIT (API 31+)
+
+    private volatile boolean cancelRequested = false;
 
     public FybAudioDecoderPlugin(Godot godot) {
         super(godot);
+    }
+
+    @UsedByGodot
+    public void requestCancel() {
+        cancelRequested = true;
     }
 
     @Override
@@ -123,6 +134,8 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
         File destFile = new File(destWavPath);
         File tmpFile = new File(destWavPath + ".tmp");
         BufferedOutputStream outStream = null;
+        cancelRequested = false;
+        long decodeStartMs = System.currentTimeMillis();
 
         try {
             File parentDir = destFile.getParentFile();
@@ -189,8 +202,19 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
 
             byte[] scratchIn = new byte[65536];
             byte[] scratchOut = new byte[65536];
+            int consecutiveNoProgress = 0;
 
             while (!sawOutputEOS) {
+                if (cancelRequested) {
+                    safeDelete(tmpFile);
+                    return "ERROR: Decode cancelled";
+                }
+                if ((System.currentTimeMillis() - decodeStartMs) > MAX_DECODE_WALL_MS) {
+                    safeDelete(tmpFile);
+                    return "ERROR: Decoder timed out on corrupt or oversized audio";
+                }
+                boolean madeProgress = false;
+
                 if (!sawInputEOS) {
                     int inputBufIdx = codec.dequeueInputBuffer(DECODE_TIMEOUT_US);
                     if (inputBufIdx >= 0) {
@@ -207,10 +231,12 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
                                         MediaCodec.BUFFER_FLAG_END_OF_STREAM
                                 );
                                 sawInputEOS = true;
+                                madeProgress = true;
                             } else {
                                 long ptsUs = extractor.getSampleTime();
                                 codec.queueInputBuffer(inputBufIdx, 0, sampleSize, ptsUs, 0);
                                 extractor.advance();
+                                madeProgress = true;
                             }
                         }
                     }
@@ -218,6 +244,7 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
 
                 int outputBufIdx = codec.dequeueOutputBuffer(info, DECODE_TIMEOUT_US);
                 if (outputBufIdx >= 0) {
+                    madeProgress = true;
                     ByteBuffer outputBuf = codec.getOutputBuffer(outputBufIdx);
                     if (outputBuf != null && info.size > 0) {
                         outputBuf.position(info.offset);
@@ -235,6 +262,11 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
                                 pcmEncoding,
                                 scratchOut
                         );
+                        if (convertedBytes == Integer.MIN_VALUE) {
+                            codec.releaseOutputBuffer(outputBufIdx, false);
+                            safeDelete(tmpFile);
+                            return "ERROR: Unsupported PCM encoding (" + pcmEncoding + ")";
+                        }
                         if (convertedBytes < 0) {
                             int needed = -convertedBytes;
                             scratchOut = new byte[needed];
@@ -269,6 +301,7 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
                         sawOutputEOS = true;
                     }
                 } else if (outputBufIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    madeProgress = true;
                     MediaFormat outFmt = codec.getOutputFormat();
                     if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                         sampleRate = Math.max(8000, outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE));
@@ -282,6 +315,16 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
                         pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING);
                     }
                     maxOutputBytes = (long) sampleRate * outChannels * 2L * MAX_DURATION_SEC;
+                }
+
+                if (madeProgress) {
+                    consecutiveNoProgress = 0;
+                } else {
+                    consecutiveNoProgress++;
+                    if (consecutiveNoProgress >= MAX_IDLE_ITERATIONS) {
+                        safeDelete(tmpFile);
+                        return "ERROR: Decoder stalled on corrupt or truncated audio";
+                    }
                 }
             }
 
@@ -363,12 +406,16 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
         }
 
         int bytesPerSampleIn;
-        if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+        if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT || pcmEncoding == PCM_ENCODING_32BIT) {
             bytesPerSampleIn = 4;
+        } else if (pcmEncoding == PCM_ENCODING_24BIT_PACKED) {
+            bytesPerSampleIn = 3;
         } else if (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT) {
             bytesPerSampleIn = 1;
-        } else {
+        } else if (pcmEncoding == AudioFormat.ENCODING_PCM_16BIT) {
             bytesPerSampleIn = 2;
+        } else {
+            return Integer.MIN_VALUE;
         }
 
         int inFrameBytes = bytesPerSampleIn * inChannels;
@@ -434,6 +481,14 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
     private static float readNormalizedSample(ByteBuffer buf, int offset, int pcmEncoding) {
         if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
             return buf.getFloat(offset);
+        } else if (pcmEncoding == PCM_ENCODING_32BIT) {
+            return (float) ((double) buf.getInt(offset) / 2147483648.0);
+        } else if (pcmEncoding == PCM_ENCODING_24BIT_PACKED) {
+            int b0 = buf.get(offset) & 0xFF;
+            int b1 = buf.get(offset + 1) & 0xFF;
+            int b2 = buf.get(offset + 2); // sign-extended MSB
+            int sample24 = (b2 << 16) | (b1 << 8) | b0;
+            return (float) sample24 / 8388608.0f;
         } else if (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT) {
             int unsignedByte = buf.get(offset) & 0xFF;
             return ((float) unsignedByte - 128.0f) / 128.0f;

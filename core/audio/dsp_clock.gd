@@ -104,6 +104,15 @@ func resume() -> void:
 	_visual_time_initialized = true
 	if not _in_lead_in and audio_player != null and audio_player.stream != null:
 		audio_player.stream_paused = false
+	dsp_time_updated.emit(current_dsp_time_sec)
+	visual_time_updated.emit(_visual_time_sec)
+
+
+func unload_chart() -> void:
+	stop()
+	_chart = null
+	if audio_player != null:
+		audio_player.stream = null
 
 
 func stop() -> void:
@@ -162,6 +171,8 @@ func seek(p_time_sec: float) -> void:
 				audio_player.stream_paused = true
 
 	_evaluate_intensity_blocks()
+	dsp_time_updated.emit(current_dsp_time_sec)
+	visual_time_updated.emit(_visual_time_sec)
 
 
 func get_current_dsp_time() -> float:

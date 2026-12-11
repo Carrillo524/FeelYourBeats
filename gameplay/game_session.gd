@@ -94,7 +94,17 @@ func _ready() -> void:
 		start_demo_session(default_note_type_mode)
 
 
+func release_session_resources() -> void:
+	if dsp_clock != null:
+		dsp_clock.unload_chart()
+	_active_audio_stream = null
+	_active_chart = null
+
+
 func _exit_tree() -> void:
+	release_session_resources()
+	if audio_analyzer != null:
+		audio_analyzer.set_live_monitoring(false)
 	var vp: Viewport = get_viewport()
 	if vp != null and vp.size_changed.is_connected(_on_viewport_size_changed):
 		vp.size_changed.disconnect(_on_viewport_size_changed)
@@ -377,6 +387,7 @@ func start_audio_file_session(
 	if audio_analyzer == null or p_audio_path.is_empty():
 		return false
 
+	release_session_resources()
 	var stream: AudioStream = audio_analyzer.load_audio_stream(p_audio_path)
 	if stream == null:
 		return false
@@ -405,6 +416,7 @@ func start_audio_file_session(
 		var analysis: Dictionary = audio_analyzer.analyze_audio_stream(stream)
 		var duration_sec: float = analysis.get("duration_sec", 0.0) as float
 		if duration_sec <= 0.0:
+			AudioAnalyzer.release_analysis_buffers(analysis)
 			return false
 
 		var file_basename: String = p_audio_path.get_file().get_basename()
@@ -462,10 +474,10 @@ func start_chart_session(p_chart: ChartData) -> bool:
 					p_chart.bpm_estimate
 				)
 
-	if lane_field != null:
-		lane_field.set_speed_multiplier(_active_speed_multiplier)
 	if hit_judge != null:
 		hit_judge.set_difficulty(_active_difficulty)
+	if lane_field != null:
+		lane_field.set_speed_multiplier(_active_speed_multiplier)
 		if not lane_field.load_chart(p_chart):
 			return false
 	elif hit_judge != null:
@@ -734,8 +746,6 @@ func _resolve_and_wire_nodes() -> void:
 		hit_judge.set_difficulty(_active_difficulty)
 		if not hit_judge.danger_overflowed.is_connected(_on_danger_overflowed):
 			hit_judge.danger_overflowed.connect(_on_danger_overflowed)
-		if not hit_judge.note_judged.is_connected(_on_note_judged_sync_background):
-			hit_judge.note_judged.connect(_on_note_judged_sync_background)
 
 	if safe_hud != null:
 		safe_hud.screen_safe_adapter = screen_safe_adapter
@@ -768,18 +778,14 @@ func _on_screen_shake_updated(p_offset: Vector2) -> void:
 			or safe_hud.is_results_overlay_open()
 		)
 	)
-	if is_paused_or_overlay:
-		lane_field.position = base_pos
-	else:
-		lane_field.position = base_pos + p_offset
+	var target_pos: Vector2 = base_pos if is_paused_or_overlay else (base_pos + p_offset)
+	if lane_field.position.is_equal_approx(target_pos):
+		return
+	lane_field.position = target_pos
 	_sync_all_effect_controllers_to_lane_field()
 
 
 func _on_safe_play_rect_changed_for_background(_p_play_rect: Rect2, _p_hud_safe_rect: Rect2) -> void:
-	_sync_all_effect_controllers_to_lane_field()
-
-
-func _on_note_judged_sync_background(_p_lane: int, _p_grade: int, _p_error_ms: float, _p_combo: int) -> void:
 	_sync_all_effect_controllers_to_lane_field()
 
 
@@ -862,8 +868,7 @@ func _on_main_menu_requested() -> void:
 	if global_sfx != null and not global_sfx.is_click_playing():
 		global_sfx.play_button_click()
 
-	if dsp_clock != null:
-		dsp_clock.stop()
+	release_session_resources()
 	if audio_analyzer != null:
 		audio_analyzer.set_live_monitoring(false)
 	if input_adapter != null:

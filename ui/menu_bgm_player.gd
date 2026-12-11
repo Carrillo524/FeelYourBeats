@@ -225,13 +225,17 @@ func fade_out_and_stop(p_duration_sec: float = DEFAULT_FADE_OUT_SEC) -> void:
 		FADE_OUT_SILENCE_DB,
 		safe_duration
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await _fade_tween.finished
-	_fade_tween = null
-	if _player != null:
-		if _player.playing:
-			_player.stop()
-		_player.volume_db = 0.0
-	bgm_fade_out_finished.emit()
+	var active_tween: Tween = _fade_tween
+	active_tween.finished.connect(func() -> void:
+		if _fade_tween == active_tween:
+			_fade_tween = null
+		if _player != null:
+			if _player.playing:
+				_player.stop()
+			_player.volume_db = 0.0
+		bgm_fade_out_finished.emit()
+	, CONNECT_ONE_SHOT)
+	await bgm_fade_out_finished
 
 
 func get_volume_db() -> float:
@@ -242,6 +246,7 @@ func _kill_fade_tween() -> void:
 	if _fade_tween != null:
 		_fade_tween.kill()
 		_fade_tween = null
+		bgm_fade_out_finished.emit()
 
 
 func get_track_count() -> int:

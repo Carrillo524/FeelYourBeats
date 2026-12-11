@@ -31,6 +31,8 @@ var _poly4_buf: PackedVector2Array = PackedVector2Array()
 var _line5_buf: PackedVector2Array = PackedVector2Array()
 var _oval_poly_buf: PackedVector2Array = PackedVector2Array()
 var _oval_line_buf: PackedVector2Array = PackedVector2Array()
+var _oval_unit_cos: PackedFloat32Array = PackedFloat32Array()
+var _oval_unit_sin: PackedFloat32Array = PackedFloat32Array()
 var _flag_pts_buf: PackedVector2Array = PackedVector2Array()
 
 
@@ -39,6 +41,12 @@ func _init() -> void:
 	_line5_buf.resize(5)
 	_oval_poly_buf.resize(OVAL_SEGMENTS)
 	_oval_line_buf.resize(OVAL_SEGMENTS + 1)
+	_oval_unit_cos.resize(OVAL_SEGMENTS)
+	_oval_unit_sin.resize(OVAL_SEGMENTS)
+	for i: int in range(OVAL_SEGMENTS):
+		var a: float = (float(i) / float(OVAL_SEGMENTS)) * TAU
+		_oval_unit_cos[i] = cos(a)
+		_oval_unit_sin[i] = sin(a)
 	_flag_pts_buf.resize(5)
 
 
@@ -75,7 +83,16 @@ func draw_touch_effect(
 	if t >= 1.0:
 		return
 
-	match GameplayEffectsConfig.sanitize_touch_effect(p_style):
+	# Fast-path already-sanitized style IDs without allocating temporary trimmed/lowered strings
+	var resolved_style: String = p_style
+	if (
+		resolved_style != GameplayEffectsConfig.TOUCH_WAVE
+		and resolved_style != GameplayEffectsConfig.TOUCH_DOUBLE_DIAMOND
+		and resolved_style != GameplayEffectsConfig.TOUCH_MUSICAL_NOTE
+	):
+		resolved_style = GameplayEffectsConfig.sanitize_touch_effect(p_style)
+
+	match resolved_style:
 		GameplayEffectsConfig.TOUCH_DOUBLE_DIAMOND:
 			_draw_double_diamond(p_canvas, p_pos, t, p_color)
 		GameplayEffectsConfig.TOUCH_MUSICAL_NOTE:
@@ -340,30 +357,28 @@ func _draw_note_head(
 	p_core_col: Color,
 	p_scale: float
 ) -> void:
-	var tilt: float = -0.40
-	var cos_t: float = cos(tilt)
-	var sin_t: float = sin(tilt)
+	const COS_TILT: float = 0.921061 # cos(-0.40)
+	const SIN_TILT: float = -0.389418 # sin(-0.40)
 
 	if p_filled:
+		var halo_rx: float = p_rx * 1.24
+		var halo_ry: float = p_ry * 1.24
 		for i: int in range(OVAL_SEGMENTS):
-			var a: float = (float(i) / float(OVAL_SEGMENTS)) * TAU
-			var lx: float = cos(a) * p_rx * 1.24
-			var ly: float = sin(a) * p_ry * 1.24
-			_oval_poly_buf[i] = p_center + Vector2((lx * cos_t) - (ly * sin_t), (lx * sin_t) + (ly * cos_t))
+			var lx: float = _oval_unit_cos[i] * halo_rx
+			var ly: float = _oval_unit_sin[i] * halo_ry
+			_oval_poly_buf[i] = p_center + Vector2((lx * COS_TILT) - (ly * SIN_TILT), (lx * SIN_TILT) + (ly * COS_TILT))
 		p_canvas.draw_colored_polygon(_oval_poly_buf, p_halo_col)
 
 		for i: int in range(OVAL_SEGMENTS):
-			var a: float = (float(i) / float(OVAL_SEGMENTS)) * TAU
-			var lx: float = cos(a) * p_rx
-			var ly: float = sin(a) * p_ry
-			_oval_poly_buf[i] = p_center + Vector2((lx * cos_t) - (ly * sin_t), (lx * sin_t) + (ly * cos_t))
+			var lx: float = _oval_unit_cos[i] * p_rx
+			var ly: float = _oval_unit_sin[i] * p_ry
+			_oval_poly_buf[i] = p_center + Vector2((lx * COS_TILT) - (ly * SIN_TILT), (lx * SIN_TILT) + (ly * COS_TILT))
 		p_canvas.draw_colored_polygon(_oval_poly_buf, p_core_col)
 	else:
 		for i: int in range(OVAL_SEGMENTS):
-			var a: float = (float(i) / float(OVAL_SEGMENTS)) * TAU
-			var lx: float = cos(a) * p_rx
-			var ly: float = sin(a) * p_ry
-			_oval_line_buf[i] = p_center + Vector2((lx * cos_t) - (ly * sin_t), (lx * sin_t) + (ly * cos_t))
+			var lx: float = _oval_unit_cos[i] * p_rx
+			var ly: float = _oval_unit_sin[i] * p_ry
+			_oval_line_buf[i] = p_center + Vector2((lx * COS_TILT) - (ly * SIN_TILT), (lx * SIN_TILT) + (ly * COS_TILT))
 		_oval_line_buf[OVAL_SEGMENTS] = _oval_line_buf[0]
 		p_canvas.draw_polyline(_oval_line_buf, p_halo_col, 6.4 * p_scale, true)
 		p_canvas.draw_polyline(_oval_line_buf, p_core_col, 2.8 * p_scale, true)

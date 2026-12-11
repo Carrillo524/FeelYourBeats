@@ -55,6 +55,8 @@ const OFFLINE_BAND_MIN_PEAK: float = 0.0015
 @export var multi_band_enabled: bool = false
 
 var _spectrum_instance: AudioEffectSpectrumAnalyzerInstance = null
+var _spectrum_bus_index: int = -1
+var _spectrum_effect_index: int = -1
 var _is_audio_present: bool = false
 var _silence_hold_sec: float = 0.0
 var _live_bass_energy: float = 0.0
@@ -79,8 +81,14 @@ func set_live_monitoring(p_enabled: bool) -> void:
 	live_monitoring_enabled = p_enabled
 	if live_monitoring_enabled:
 		_ensure_spectrum_analyzer_instance()
+		if _spectrum_bus_index >= 0 and _spectrum_effect_index >= 0:
+			if _spectrum_effect_index < AudioServer.get_bus_effect_count(_spectrum_bus_index):
+				AudioServer.set_bus_effect_enabled(_spectrum_bus_index, _spectrum_effect_index, true)
 	else:
 		reset_silence_gate()
+		if _spectrum_bus_index >= 0 and _spectrum_effect_index >= 0:
+			if _spectrum_effect_index < AudioServer.get_bus_effect_count(_spectrum_bus_index):
+				AudioServer.set_bus_effect_enabled(_spectrum_bus_index, _spectrum_effect_index, false)
 
 
 func set_multi_band_enabled(p_enabled: bool) -> void:
@@ -1701,16 +1709,21 @@ func _ensure_spectrum_analyzer_instance() -> void:
 	for i: int in range(effect_count):
 		var existing_effect: AudioEffect = AudioServer.get_bus_effect(bus_idx, i)
 		if existing_effect is AudioEffectSpectrumAnalyzer:
+			_spectrum_bus_index = bus_idx
+			_spectrum_effect_index = i
 			var existing_inst: AudioEffectInstance = AudioServer.get_bus_effect_instance(bus_idx, i)
 			if existing_inst is AudioEffectSpectrumAnalyzerInstance:
 				_spectrum_instance = existing_inst as AudioEffectSpectrumAnalyzerInstance
-				return
+			# Never append duplicate bus effects even if the audio thread has not instantiated it yet
+			return
 
 	var new_analyzer: AudioEffectSpectrumAnalyzer = AudioEffectSpectrumAnalyzer.new()
 	new_analyzer.buffer_length = 0.1
 	new_analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_1024
 	AudioServer.add_bus_effect(bus_idx, new_analyzer)
 	var new_idx: int = AudioServer.get_bus_effect_count(bus_idx) - 1
+	_spectrum_bus_index = bus_idx
+	_spectrum_effect_index = new_idx
 	var created_inst: AudioEffectInstance = AudioServer.get_bus_effect_instance(bus_idx, new_idx)
 	if created_inst is AudioEffectSpectrumAnalyzerInstance:
 		_spectrum_instance = created_inst as AudioEffectSpectrumAnalyzerInstance

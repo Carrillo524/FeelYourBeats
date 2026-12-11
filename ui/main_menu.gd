@@ -515,6 +515,7 @@ func _process(p_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	UiSfxPlayer.set_touch_scroll_suppressed(false)
 	if _release_http_request != null and is_instance_valid(_release_http_request):
 		_release_http_request.cancel_request()
 	var display_ctrl: UiSfxPlayer = _get_global_display_controller()
@@ -524,9 +525,13 @@ func _exit_tree() -> void:
 	if vp != null and vp.size_changed.is_connected(_on_viewport_size_changed):
 		vp.size_changed.disconnect(_on_viewport_size_changed)
 	var tree: SceneTree = get_tree()
-	if tree != null and tree.root != null and tree.root.size_changed.is_connected(_on_viewport_size_changed):
-		tree.root.size_changed.disconnect(_on_viewport_size_changed)
+	if tree != null:
+		if tree.root != null and tree.root.size_changed.is_connected(_on_viewport_size_changed):
+			tree.root.size_changed.disconnect(_on_viewport_size_changed)
+		if tree.has_signal("on_request_permissions_result") and tree.is_connected("on_request_permissions_result", _on_android_permissions_result):
+			tree.disconnect("on_request_permissions_result", _on_android_permissions_result)
 	if _active_worker_task_id != -1:
+		AndroidAudioDecoder.request_cancel()
 		WorkerThreadPool.wait_for_task_completion(_active_worker_task_id)
 		_active_worker_task_id = -1
 	_kill_photosensitivity_tweens()
@@ -636,7 +641,7 @@ func _input(p_event: InputEvent) -> void:
 				spawn_touch_effect_preview(st.position)
 		elif p_event is InputEventMouseButton:
 			var mb: InputEventMouseButton = p_event as InputEventMouseButton
-			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.device != InputEvent.DEVICE_ID_EMULATION:
 				var now_msec: int = Time.get_ticks_msec()
 				if now_msec - _last_touch_preview_msec > 30:
 					spawn_touch_effect_preview(mb.position)
@@ -685,6 +690,7 @@ func _reset_touch_scroll_state() -> void:
 	_touch_scroll_accum_y = 0.0
 	_touch_scroll_drag_active = false
 	_suppress_scroll_button_press = false
+	UiSfxPlayer.set_touch_scroll_suppressed(false)
 
 
 func _find_touch_scroll_container_at(p_pos: Vector2) -> ScrollContainer:
@@ -697,6 +703,11 @@ func _find_touch_scroll_container_at(p_pos: Vector2) -> ScrollContainer:
 	if _file_dialog != null and _file_dialog.visible:
 		return null
 
+	if is_release_notes_modal_open():
+		if _release_modal_scroll != null and _release_modal_scroll.is_visible_in_tree() and _release_modal_scroll.get_global_rect().has_point(p_pos):
+			return _release_modal_scroll
+		return null
+
 	if is_song_modal_open():
 		if _modal_scroll != null and _modal_scroll.is_visible_in_tree() and _modal_scroll.get_global_rect().has_point(p_pos):
 			return _modal_scroll
@@ -704,7 +715,7 @@ func _find_touch_scroll_container_at(p_pos: Vector2) -> ScrollContainer:
 
 	for i: int in range(_touch_scroll_containers.size()):
 		var candidate: ScrollContainer = _touch_scroll_containers[i]
-		if candidate == null or candidate == _modal_scroll:
+		if candidate == null or candidate == _modal_scroll or candidate == _release_modal_scroll:
 			continue
 		if candidate.is_visible_in_tree() and candidate.get_global_rect().has_point(p_pos):
 			return candidate
@@ -1616,37 +1627,6 @@ func register_external_track(p_audio_path: String, p_open_modal: bool = true) ->
 			return
 
 
-func _sanitize_filename_stem(p_title: String) -> String:
-	var lowered: String = p_title.strip_edges().to_lower()
-	var chars: PackedStringArray = PackedStringArray()
-	var prev_underscore: bool = false
-	for i: int in range(lowered.length()):
-		var code: int = lowered.unicode_at(i)
-		var is_alnum: bool = (
-			(code >= 48 and code <= 57)
-			or (code >= 97 and code <= 122)
-		)
-		if is_alnum:
-			chars.append(lowered.substr(i, 1))
-			prev_underscore = false
-		elif not prev_underscore and not chars.is_empty():
-			chars.append("_")
-			prev_underscore = true
-		if chars.size() >= 48:
-			break
-	var result: String = "".join(chars).trim_suffix("_")
-	return result if not result.is_empty() else "track"
-
-
-func _compute_bytes_short_hash(p_bytes: PackedByteArray) -> String:
-	var ctx: HashingContext = HashingContext.new()
-	if ctx.start(HashingContext.HASH_SHA256) == OK:
-		ctx.update(p_bytes)
-		var digest: PackedByteArray = ctx.finish()
-		return digest.hex_encode().substr(0, 12)
-	return str(p_bytes.size()).sha256_text().substr(0, 12)
-
-
 func get_track_entries() -> Array[Dictionary]:
 	var combined: Array[Dictionary] = []
 	combined.append_array(_song_entries)
@@ -2520,10 +2500,10 @@ func _on_play_button_pressed() -> void:
 		_on_song_processing_completed(job_id, demo_payload)
 		return
 
-	if has_cache:
+	var cached_chart: ChartData = _chart_cache_repo.load_cached_chart(cache_key) if has_cache else null
+	if cached_chart != null and audio_path.begins_with("res://"):
 		var cached_stream: AudioStream = audio_analyzer.load_audio_stream(audio_path)
-		var cached_chart: ChartData = _chart_cache_repo.load_cached_chart(cache_key)
-		if cached_stream != null and cached_chart != null:
+		if cached_stream != null:
 			if not title.is_empty():
 				cached_chart.title = title
 			var cached_payload: Dictionary = _build_launch_payload(
@@ -2539,7 +2519,7 @@ func _on_play_button_pressed() -> void:
 			_on_song_processing_completed(job_id, cached_payload)
 			return
 
-	# Resolve res:// bundled AudioStream on main thread (fast ResourceLoader); external files decode on worker thread
+	# Resolve res:// bundled AudioStream on main thread (fast ResourceLoader); external files decode on worker thread (even when chart is cached!)
 	var res_stream: AudioStream = null
 	if audio_path.begins_with("res://") and ResourceLoader.exists(audio_path):
 		res_stream = audio_analyzer.load_audio_stream(audio_path)
@@ -2557,6 +2537,7 @@ func _on_play_button_pressed() -> void:
 		"bass_max_hz": audio_analyzer.bass_max_hz,
 		"mid_max_hz": audio_analyzer.mid_max_hz,
 		"preloaded_stream": res_stream,
+		"preloaded_chart": cached_chart,
 	}
 	_active_worker_task_id = WorkerThreadPool.add_task(
 		_run_song_processing_worker.bind(job_cfg),
@@ -2577,6 +2558,7 @@ func _run_song_processing_worker(p_job: Dictionary) -> void:
 	var mix_rate: float = float(p_job.get("mix_rate", 44100.0))
 	var bass_max_hz: float = float(p_job.get("bass_max_hz", 200.0))
 	var mid_max_hz: float = float(p_job.get("mid_max_hz", 2200.0))
+	var preloaded_chart: ChartData = p_job.get("preloaded_chart", null) as ChartData
 
 	call_deferred(&"_on_song_processing_progress", job_id, 0.10, "Leyendo archivo de audio...")
 
@@ -2591,11 +2573,34 @@ func _run_song_processing_worker(p_job: Dictionary) -> void:
 			return
 		stream = AudioAnalyzer.load_external_audio_stream_data(audio_path)
 	if stream == null:
+		var native_err: String = AndroidAudioDecoder.get_last_decode_error()
+		var err_text: String = "No se pudo leer o decodificar el archivo de audio."
+		if not native_err.is_empty():
+			err_text = "Error al decodificar audio (%s)." % native_err
 		call_deferred(
 			&"_on_song_processing_completed",
 			job_id,
-			{"error": "No se pudo leer o decodificar el archivo de audio."}
+			{"error": err_text}
 		)
+		return
+
+	if preloaded_chart != null:
+		if not title.is_empty():
+			preloaded_chart.title = title
+		var cached_worker_payload: Dictionary = {
+			"is_demo": false,
+			"audio_path": audio_path,
+			"title": title,
+			"difficulty": difficulty,
+			"note_type_mode": note_type_mode,
+			"speed_multiplier": speed_multiplier,
+			"preloaded_chart": preloaded_chart,
+			"preloaded_stream": stream,
+			"from_cache": true,
+			"cache_key": cache_key,
+		}
+		call_deferred(&"_on_song_processing_progress", job_id, 1.0, "Pista lista")
+		call_deferred(&"_on_song_processing_completed", job_id, cached_worker_payload)
 		return
 
 	call_deferred(&"_on_song_processing_progress", job_id, 0.15, "Analizando espectro y ritmo...")
@@ -2756,6 +2761,8 @@ func _finish_song_launch_transition() -> void:
 	if _transition_tween != null and _transition_tween.is_running():
 		await _transition_tween.finished
 	_transition_tween = null
+	if not is_inside_tree():
+		return
 
 	var tree: SceneTree = get_tree()
 	if tree != null:
@@ -2763,12 +2770,19 @@ func _finish_song_launch_transition() -> void:
 		var remaining_sec: float = TRANSITION_FADE_DURATION_SEC - elapsed_sec
 		if remaining_sec > 0.005:
 			await tree.create_timer(remaining_sec).timeout
+	if not is_inside_tree():
+		return
 
 	if _transition_fade_rect != null:
 		_transition_fade_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
-	if allow_scene_change and tree != null and ResourceLoader.exists(GAME_SESSION_SCENE_PATH):
-		tree.change_scene_to_file(GAME_SESSION_SCENE_PATH)
+	if allow_scene_change and tree != null:
+		if not ResourceLoader.exists(GAME_SESSION_SCENE_PATH):
+			_abort_song_launch_with_error("No se encontró la escena de partida.")
+			return
+		var change_err: Error = tree.change_scene_to_file(GAME_SESSION_SCENE_PATH)
+		if change_err != OK:
+			_abort_song_launch_with_error("No se pudo iniciar la escena de partida.")
 
 
 func _show_loading_overlay(
@@ -3317,26 +3331,34 @@ func _on_modal_backdrop_gui_input(p_event: InputEvent) -> void:
 		return
 	if p_event is InputEventMouseButton:
 		var mb: InputEventMouseButton = p_event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.device != InputEvent.DEVICE_ID_EMULATION:
 			if _song_modal_panel != null and not _song_modal_panel.get_rect().has_point(mb.position):
+				if _song_modal_backdrop != null:
+					_song_modal_backdrop.accept_event()
 				close_song_setup_modal()
 	elif p_event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = p_event as InputEventScreenTouch
 		if st.pressed:
 			if _song_modal_panel != null and not _song_modal_panel.get_rect().has_point(st.position):
+				if _song_modal_backdrop != null:
+					_song_modal_backdrop.accept_event()
 				close_song_setup_modal()
 
 
 func _on_exit_confirm_backdrop_gui_input(p_event: InputEvent) -> void:
 	if p_event is InputEventMouseButton:
 		var mb: InputEventMouseButton = p_event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.device != InputEvent.DEVICE_ID_EMULATION:
 			if _exit_confirm_panel != null and not _exit_confirm_panel.get_rect().has_point(mb.position):
+				if _exit_confirm_backdrop != null:
+					_exit_confirm_backdrop.accept_event()
 				close_exit_confirm_modal()
 	elif p_event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = p_event as InputEventScreenTouch
 		if st.pressed:
 			if _exit_confirm_panel != null and not _exit_confirm_panel.get_rect().has_point(st.position):
+				if _exit_confirm_backdrop != null:
+					_exit_confirm_backdrop.accept_event()
 				close_exit_confirm_modal()
 
 
@@ -3729,13 +3751,17 @@ func _on_release_download_pressed() -> void:
 func _on_release_modal_backdrop_gui_input(p_event: InputEvent) -> void:
 	if p_event is InputEventMouseButton:
 		var mb: InputEventMouseButton = p_event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.device != InputEvent.DEVICE_ID_EMULATION:
 			if _release_modal_panel != null and not _release_modal_panel.get_rect().has_point(mb.position):
+				if _release_modal_backdrop != null:
+					_release_modal_backdrop.accept_event()
 				close_release_notes_modal()
 	elif p_event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = p_event as InputEventScreenTouch
 		if st.pressed:
 			if _release_modal_panel != null and not _release_modal_panel.get_rect().has_point(st.position):
+				if _release_modal_backdrop != null:
+					_release_modal_backdrop.accept_event()
 				close_release_notes_modal()
 
 
@@ -4102,27 +4128,6 @@ func _update_persisted_imported_titles(p_upgraded_titles: Dictionary) -> void:
 		titles_map[k] = str(p_upgraded_titles[raw_key])
 	cfg.set_value("recent_meta", "titles", titles_map)
 	cfg.save(_recent_tracks_path)
-
-
-func _scan_imported_songs_dir() -> PackedStringArray:
-	var found: Array[String] = []
-	var normalized_dir: String = _imported_songs_dir.trim_suffix("/")
-	var dir: DirAccess = DirAccess.open(normalized_dir)
-	if dir == null:
-		return PackedStringArray()
-
-	dir.list_dir_begin()
-	var entry: String = dir.get_next()
-	while not entry.is_empty():
-		if not dir.current_is_dir() and not entry.begins_with("."):
-			var ext: String = entry.get_extension().to_lower()
-			if SUPPORTED_AUDIO_EXTENSIONS.has(ext):
-				found.append("%s/%s" % [normalized_dir, entry])
-		entry = dir.get_next()
-	dir.list_dir_end()
-
-	found.sort()
-	return PackedStringArray(found)
 
 
 func _scan_bundled_songs() -> PackedStringArray:

@@ -788,6 +788,7 @@ func _on_danger_changed(p_ratio: float) -> void:
 
 
 func _update_danger_bar_visual(p_delta: float) -> void:
+	var prev_ratio: float = _displayed_danger_ratio
 	_displayed_danger_ratio = lerpf(
 		_displayed_danger_ratio,
 		_target_danger_ratio,
@@ -796,10 +797,14 @@ func _update_danger_bar_visual(p_delta: float) -> void:
 	if absf(_displayed_danger_ratio - _target_danger_ratio) < 0.001:
 		_displayed_danger_ratio = _target_danger_ratio
 
-	if _displayed_danger_ratio >= DANGER_THRESHOLD_CRITICAL:
+	var is_critical: bool = _displayed_danger_ratio >= DANGER_THRESHOLD_CRITICAL
+	if is_critical:
 		_danger_pulse_phase += p_delta * DANGER_PULSE_SPEED_RAD
 	else:
 		_danger_pulse_phase = 0.0
+
+	if not is_critical and is_equal_approx(_displayed_danger_ratio, prev_ratio):
+		return
 
 	_sync_danger_bar_fill_rect()
 
@@ -878,8 +883,6 @@ func _on_dsp_time_updated(p_current_time_sec: float) -> void:
 	var next_progress: float = compute_song_progress(p_current_time_sec, _get_effective_song_duration_sec())
 	if absf(next_progress - _song_progress) > 0.0001:
 		_song_progress = next_progress
-		if _song_progress_bar != null:
-			_song_progress_bar.queue_redraw()
 
 
 func _on_dsp_playback_finished() -> void:

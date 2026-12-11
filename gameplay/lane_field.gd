@@ -2096,8 +2096,11 @@ func _acquire_note_view() -> NoteView:
 
 
 func _recycle_view_at_index(p_active_index: int) -> void:
+	var last_idx: int = _active_views.size() - 1
 	var view: NoteView = _active_views[p_active_index]
-	_active_views.remove_at(p_active_index)
+	if p_active_index != last_idx:
+		_active_views[p_active_index] = _active_views[last_idx]
+	_active_views.pop_back()
 	view.reset_for_pool()
 	_free_pool.append(view)
 

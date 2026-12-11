@@ -37,6 +37,9 @@ var _current_tail_height_px: float = 0.0
 var _current_inner_beam_width_px: float = 0.0
 var _current_outer_glow_width_px: float = 0.0
 var _current_motion_feather_height_px: float = 0.0
+var _motion_feather_cached_width: float = -1.0
+var _motion_feather_cached_speed: float = -1.0
+var _motion_feather_cached_visible: bool = false
 
 var _quad_pts_buf: PackedVector2Array = PackedVector2Array()
 var _quad_cols_buf: PackedColorArray = PackedColorArray()
@@ -178,12 +181,14 @@ func update_position(p_dsp_time_sec: float, p_hit_line_y: float, p_is_holding: b
 		var end_time_sec: float = note_data.time_sec + maxf(0.0, note_data.duration_sec)
 		var remaining_sec: float = maxf(0.0, end_time_sec - p_dsp_time_sec)
 		var remaining_tail_height_px: float = remaining_sec * scroll_speed_px_per_sec
-		_head_rect.color = HEAD_HOLD_ACTIVE_COLOR
+		if _head_rect.color != HEAD_HOLD_ACTIVE_COLOR:
+			_head_rect.color = HEAD_HOLD_ACTIVE_COLOR
 		_update_hold_body_geometry(remaining_tail_height_px, true, elastic_wave)
 		_update_motion_feather(visual_width, true)
 	else:
 		position.y = p_hit_line_y - (note_data.time_sec - p_dsp_time_sec) * scroll_speed_px_per_sec
-		_head_rect.color = HEAD_IDLE_COLOR
+		if _head_rect.color != HEAD_IDLE_COLOR:
+			_head_rect.color = HEAD_IDLE_COLOR
 		if note_data.is_hold():
 			var full_tail_height_px: float = maxf(0.0, note_data.duration_sec) * scroll_speed_px_per_sec
 			_update_hold_body_geometry(full_tail_height_px, false, 0.0)
@@ -393,6 +398,11 @@ func _hide_and_clear_hold_layers() -> void:
 
 
 func _hide_and_clear_motion_feather() -> void:
+	if not _motion_feather_cached_visible and _current_motion_feather_height_px == 0.0:
+		return
+	_motion_feather_cached_visible = false
+	_motion_feather_cached_width = -1.0
+	_motion_feather_cached_speed = -1.0
 	_current_motion_feather_height_px = 0.0
 	if _motion_feather_outer_rect != null:
 		_motion_feather_outer_rect.visible = false
@@ -406,6 +416,17 @@ func _update_motion_feather(p_visual_width: float, p_is_holding: bool) -> void:
 	if p_is_holding or speed_multiplier < MOTION_FEATHER_MIN_MULTIPLIER:
 		_hide_and_clear_motion_feather()
 		return
+
+	if (
+		_motion_feather_cached_visible
+		and is_equal_approx(_motion_feather_cached_width, p_visual_width)
+		and is_equal_approx(_motion_feather_cached_speed, scroll_speed_px_per_sec)
+	):
+		return
+
+	_motion_feather_cached_visible = true
+	_motion_feather_cached_width = p_visual_width
+	_motion_feather_cached_speed = scroll_speed_px_per_sec
 
 	var head_top_y: float = -DEFAULT_HEAD_HEIGHT_PX * 0.5
 	var inner_h: float = clampf(scroll_speed_px_per_sec * 0.014, 16.0, 38.0)
@@ -428,10 +449,22 @@ func _update_hold_body_geometry(
 	p_is_holding: bool = false,
 	p_pulse_phase: float = 0.0
 ) -> void:
-	_current_tail_height_px = maxf(0.0, p_tail_height_px)
-	_is_hold_visible = _current_tail_height_px > 0.5
-	_is_hold_active = p_is_holding and _is_hold_visible
-	_hold_pulse_phase = clampf(p_pulse_phase, 0.0, 1.0)
+	var next_tail_h: float = maxf(0.0, p_tail_height_px)
+	var next_visible: bool = next_tail_h > 0.5
+	var next_active: bool = p_is_holding and next_visible
+	var next_pulse: float = clampf(p_pulse_phase, 0.0, 1.0)
+	if (
+		next_visible == _is_hold_visible
+		and next_active == _is_hold_active
+		and absf(next_tail_h - _current_tail_height_px) < 0.25
+		and absf(next_pulse - _hold_pulse_phase) < 0.002
+	):
+		return
+
+	_current_tail_height_px = next_tail_h
+	_is_hold_visible = next_visible
+	_is_hold_active = next_active
+	_hold_pulse_phase = next_pulse
 
 	var ribbon_w: float = _compute_current_hold_ribbon_width()
 	_current_inner_beam_width_px = ribbon_w

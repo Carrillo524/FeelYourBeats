@@ -20,7 +20,7 @@ var _input_enabled: bool = true
 var _warned_missing_clock: bool = false
 
 
-func _input(p_event: InputEvent) -> void:
+func _unhandled_input(p_event: InputEvent) -> void:
 	process_input_event(p_event)
 
 

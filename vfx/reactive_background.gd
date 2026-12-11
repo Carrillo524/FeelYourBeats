@@ -215,7 +215,14 @@ var _shake_intensity: float = 0.0
 var _shake_target: float = 0.0
 var _shake_phase: float = 0.0
 var _shake_offset_px: Vector2 = Vector2.ZERO
+var _last_emitted_shake_offset_px: Vector2 = Vector2.ZERO
 var _shake_offset_uv: Vector2 = Vector2.ZERO
+var _hit_overlay_was_active: bool = false
+var _procedural_idle_settled: bool = false
+var _lane_global_rects_scratch: Array[Rect2] = []
+var _aurora_sin_lut: PackedFloat32Array = PackedFloat32Array()
+var _aurora_vert_env_lut: PackedFloat32Array = PackedFloat32Array()
+var _aurora_sway_buf: PackedFloat32Array = PackedFloat32Array()
 var _beat_pulse_count: int = 0
 var _intensity_change_count: int = 0
 var _spectrum_update_count: int = 0
@@ -294,6 +301,8 @@ func _init() -> void:
 	_eclipse_core_glow_texture = _create_eclipse_core_glow_texture()
 	_aurora_vertical_texture = _create_aurora_vertical_texture()
 	_aurora_horizontal_texture = _create_aurora_horizontal_texture()
+	_init_aurora_luts()
+	_lane_global_rects_scratch.resize(4)
 	_polygon_blur_up_texture = _create_polygon_blur_up_texture()
 	_polygon_body_texture = _create_polygon_body_texture()
 	_hit_beam_texture = _create_hit_beam_texture()
@@ -591,7 +600,9 @@ func _process(p_delta: float) -> void:
 			_shake_offset_px = Vector2.ZERO
 			_shake_offset_uv = Vector2.ZERO
 
-	screen_shake_updated.emit(_shake_offset_px)
+	if _shake_offset_px != _last_emitted_shake_offset_px:
+		_last_emitted_shake_offset_px = _shake_offset_px
+		screen_shake_updated.emit(_shake_offset_px)
 
 	var lane_decay: float = LANE_FLASH_DECAY_PER_SEC * dt
 	_lane_flashes.x = maxf(0.0, _lane_flashes.x - lane_decay)
@@ -610,8 +621,11 @@ func _process(p_delta: float) -> void:
 		step_polygon(dt)
 	else:
 		_sync_shader_parameters()
-		if _hit_effect_overlay != null and get_global_hit_flash_energy() > 0.004:
-			_hit_effect_overlay.queue_redraw()
+		if _hit_effect_overlay != null:
+			var flash_active: bool = get_global_hit_flash_energy() > 0.004
+			if flash_active or _hit_overlay_was_active:
+				_hit_overlay_was_active = flash_active
+				_hit_effect_overlay.queue_redraw()
 
 
 func _draw() -> void:
@@ -865,10 +879,11 @@ func set_hit_line_normalized_y(p_norm_y: float) -> void:
 func sync_lane_geometry_from_lane_field(p_lane_field: LaneField) -> void:
 	if p_lane_field == null:
 		return
-	var lane_rects: Array[Rect2] = []
+	if _lane_global_rects_scratch.size() != 4:
+		_lane_global_rects_scratch.resize(4)
 	for lane_idx: int in range(4):
-		lane_rects.append(p_lane_field.get_lane_global_rect(lane_idx))
-	sync_lane_geometry_from_global(lane_rects, p_lane_field.get_judgment_line_global_y())
+		_lane_global_rects_scratch[lane_idx] = p_lane_field.get_lane_global_rect(lane_idx)
+	sync_lane_geometry_from_global(_lane_global_rects_scratch, p_lane_field.get_judgment_line_global_y())
 
 
 func sync_lane_geometry_from_global(
@@ -1125,7 +1140,15 @@ func step_nebula(p_delta: float) -> void:
 	_nebula_time += dt * drift_speed
 	var color_speed: float = (0.42 + (_nebula_beat_boost * 0.65) + (_nebula_drop_boost * 0.95) + (_smoothed_bass * 0.35)) * _audio_activity_weight
 	_nebula_color_phase = wrapf(_nebula_color_phase + (dt * color_speed), 0.0, TAU)
-	queue_redraw()
+	var active_visual: bool = (
+		_audio_activity_weight > 0.002
+		or _nebula_beat_boost > 0.0
+		or _nebula_drop_boost > 0.0
+		or get_global_hit_flash_energy() > 0.004
+	)
+	if active_visual or not _procedural_idle_settled:
+		_procedural_idle_settled = not active_visual
+		queue_redraw()
 
 
 func step_eclipse(p_delta: float) -> void:
@@ -1151,7 +1174,16 @@ func step_eclipse(p_delta: float) -> void:
 		0.0,
 		TAU
 	)
-	queue_redraw()
+	var active_visual: bool = (
+		_audio_activity_weight > 0.002
+		or _eclipse_beat_boost > 0.0
+		or _eclipse_drop_boost > 0.0
+		or absf(_eclipse_pulse_scale - ECLIPSE_SCALE_IDLE) >= 0.001
+		or get_global_hit_flash_energy() > 0.004
+	)
+	if active_visual or not _procedural_idle_settled:
+		_procedural_idle_settled = not active_visual
+		queue_redraw()
 
 
 func step_aurora(p_delta: float) -> void:
@@ -1168,7 +1200,15 @@ func step_aurora(p_delta: float) -> void:
 	var undul_mult: float = get_aurora_undulation_multiplier()
 	_aurora_time += dt * (0.65 + (0.35 * undul_mult)) * _audio_activity_weight
 	_aurora_color_phase = wrapf(_aurora_color_phase + (dt * 0.28 * (1.0 + (_aurora_drop_boost * 0.5)) * _audio_activity_weight), 0.0, TAU)
-	queue_redraw()
+	var active_visual: bool = (
+		_audio_activity_weight > 0.002
+		or _aurora_beat_boost > 0.0
+		or _aurora_drop_boost > 0.0
+		or get_global_hit_flash_energy() > 0.004
+	)
+	if active_visual or not _procedural_idle_settled:
+		_procedural_idle_settled = not active_visual
+		queue_redraw()
 
 
 func inject_spectrum_bands(p_bands: PackedFloat32Array) -> void:
@@ -1265,6 +1305,7 @@ func step_polygon(p_delta: float) -> void:
 
 	var release_rate: float = POLYGON_BAND_RELEASE_RATE if audible else POLYGON_BAND_SILENCE_RELEASE_RATE
 
+	var any_band_active: bool = false
 	for i: int in range(POLYGON_HALF_BAND_COUNT):
 		var target_val: float = clampf(_polygon_target_bands[i], 0.0, 1.0) if audible else 0.0
 		var smoothed: float = _exp_smooth(
@@ -1277,6 +1318,8 @@ func step_polygon(p_delta: float) -> void:
 		if not audible and smoothed < 0.002:
 			smoothed = 0.0
 		_polygon_smoothed_bands[i] = smoothed
+		if smoothed > 0.0:
+			any_band_active = true
 		if not audible:
 			_polygon_target_bands[i] = 0.0
 
@@ -1287,7 +1330,16 @@ func step_polygon(p_delta: float) -> void:
 		0.0,
 		TAU
 	)
-	queue_redraw()
+	var active_visual: bool = (
+		any_band_active
+		or _audio_activity_weight > 0.002
+		or _polygon_beat_boost > 0.0
+		or _polygon_drop_boost > 0.0
+		or get_global_hit_flash_energy() > 0.004
+	)
+	if active_visual or not _procedural_idle_settled:
+		_procedural_idle_settled = not active_visual
+		queue_redraw()
 
 
 func is_classic_style_active() -> bool:
@@ -1452,6 +1504,7 @@ func reset_shake() -> void:
 	_shake_intensity = 0.0
 	_shake_offset_px = Vector2.ZERO
 	_shake_offset_uv = Vector2.ZERO
+	_last_emitted_shake_offset_px = Vector2.ZERO
 	_sync_shader_parameters()
 	screen_shake_updated.emit(Vector2.ZERO)
 
@@ -1973,7 +2026,7 @@ func _update_edge_halo(p_delta: float) -> void:
 
 
 func _sync_shader_parameters() -> void:
-	if _shader_material == null:
+	if _shader_material == null or material != _shader_material:
 		return
 
 	_shader_material.set_shader_parameter("beat_pulse", _beat_pulse)
@@ -2005,6 +2058,7 @@ func _sync_shader_parameters() -> void:
 
 
 func _apply_active_style_mode() -> void:
+	_procedural_idle_settled = false
 	if is_nebula_style_active():
 		material = null
 		color = NEBULA_BASE_TOP_COLOR
@@ -2339,6 +2393,13 @@ func _draw_aurora_backdrop() -> void:
 		var base_hw: float = w * AURORA_HALF_WIDTHS[c_idx]
 		var sway_amp: float = w * 0.042 * undul_mult
 
+		# Precompute sway offsets once per curtain (shared across both passes)
+		var base_anchor_x: float = w * AURORA_X_ANCHORS[c_idx]
+		var time_phase: float = (_aurora_time * 0.72) + phase_offset
+		for s_k: int in range(AURORA_RIBBON_SEGMENTS + 1):
+			var tk: float = float(s_k) / float(AURORA_RIBBON_SEGMENTS)
+			_aurora_sway_buf[s_k] = base_anchor_x + (sin(time_phase + (tk * 2.8)) * sway_amp)
+
 		# Double-layer soft textured curtains (wide diffused neon veil + smooth vertical core, zero hard edges)
 		# Under adaptive VFX relief, skip secondary outer halo pass (pass_idx == 0) to halve GPU overdraw.
 		for pass_idx: int in range(2):
@@ -2358,17 +2419,14 @@ func _draw_aurora_backdrop() -> void:
 				var y0: float = pass_top + (t0 * pass_span)
 				var y1: float = pass_top + (t1 * pass_span)
 
-				var sway0: float = sin((_aurora_time * 0.72) + (t0 * 2.8) + phase_offset) * sway_amp
-				var sway1: float = sin((_aurora_time * 0.72) + (t1 * 2.8) + phase_offset) * sway_amp
+				var cx0: float = _aurora_sway_buf[s_idx]
+				var cx1: float = _aurora_sway_buf[s_idx + 1]
 
-				var cx0: float = (w * AURORA_X_ANCHORS[c_idx]) + sway0
-				var cx1: float = (w * AURORA_X_ANCHORS[c_idx]) + sway1
+				var hw0: float = base_hw * width_scale * (0.82 + (0.24 * _aurora_sin_lut[s_idx]))
+				var hw1: float = base_hw * width_scale * (0.82 + (0.24 * _aurora_sin_lut[s_idx + 1]))
 
-				var hw0: float = base_hw * width_scale * (0.82 + (0.24 * sin(t0 * PI)))
-				var hw1: float = base_hw * width_scale * (0.82 + (0.24 * sin(t1 * PI)))
-
-				var v_env0: float = vert_grad.sample(t0).a if vert_grad != null else sin(t0 * PI)
-				var v_env1: float = vert_grad.sample(t1).a if vert_grad != null else sin(t1 * PI)
+				var v_env0: float = _aurora_vert_env_lut[s_idx]
+				var v_env1: float = _aurora_vert_env_lut[s_idx + 1]
 
 				var c0_rgb: Color = col_top.lerp(col_bot, t0)
 				var c1_rgb: Color = col_top.lerp(col_bot, t1)
@@ -2542,20 +2600,23 @@ func _draw_polygon_backdrop() -> void:
 		_quad_cols_buf[3] = _quad_cols_buf[2]
 		draw_polygon(_quad_pts_buf, _quad_cols_buf)
 
-	# 2. Precompute uniform, beat- and drop-reactive neon body colors (RGB strictly <= 0.92)
+	# 2. Precompute symmetric, beat- and drop-reactive neon body colors (RGB strictly <= 0.92; compute half & mirror)
 	var point_count: int = _polygon_curve_pts.size()
+	var half_count: int = (point_count + 1) / 2
 	var body_luma_lift: float = clampf((_polygon_beat_boost * 0.10) + (drop_factor * 0.24), 0.0, 0.32)
-	for i: int in range(point_count):
+	for i: int in range(half_count):
 		var u: float = float(i) / float(maxi(1, point_count - 1))
 		var dist_center: float = absf((u * 2.0) - 1.0)
 		var base_col: Color = _sample_polygon_neon_color(dist_center, drop_factor)
 		var lit_col: Color = base_col.lerp(Color(0.84, 0.92, 0.92, 1.0), body_luma_lift)
-		_polygon_body_cols[i] = Color(
+		var final_col: Color = Color(
 			minf(lit_col.r, POLYGON_MAX_RGB_CHANNEL),
 			minf(lit_col.g, POLYGON_MAX_RGB_CHANNEL),
 			minf(lit_col.b, POLYGON_MAX_RGB_CHANNEL),
 			1.0
 		)
+		_polygon_body_cols[i] = final_col
+		_polygon_body_cols[point_count - 1 - i] = final_col
 
 	# 3. Seamless full-body luminous silhouette + smooth diffused upward blur (ZERO outline strokes)
 	var blur_reach_px: float = (42.0 * blur_mult) * scale_unit
@@ -2641,6 +2702,20 @@ func _create_polygon_body_texture() -> GradientTexture2D:
 		8,
 		64
 	)
+
+
+func _init_aurora_luts() -> void:
+	var lut_len: int = AURORA_RIBBON_SEGMENTS + 1
+	_aurora_sin_lut.resize(lut_len)
+	_aurora_vert_env_lut.resize(lut_len)
+	_aurora_sway_buf.resize(lut_len)
+	var vert_grad: Gradient = _aurora_vertical_texture.gradient if _aurora_vertical_texture != null else null
+	for i: int in range(lut_len):
+		var t: float = float(i) / float(AURORA_RIBBON_SEGMENTS)
+		var s: float = sin(t * PI)
+		_aurora_sin_lut[i] = s
+		_aurora_vert_env_lut[i] = vert_grad.sample(t).a if vert_grad != null else s
+		_aurora_sway_buf[i] = 0.0
 
 
 func _create_aurora_vertical_texture() -> GradientTexture2D:
@@ -2820,15 +2895,9 @@ func _draw_classic_drop_bidirectional_boost(
 	var hit_zone_y: float = get_synced_judgment_line_local_y()
 	var top_y: float = maxf(0.0, hit_zone_y - (h * lerpf(0.55, 0.80, p_drop_factor)))
 	var bottom_y: float = minf(h, hit_zone_y + (h * lerpf(0.22, 0.34, p_drop_factor)))
-	var energies: PackedFloat32Array = PackedFloat32Array([
-		_lane_flashes.x,
-		_lane_flashes.y,
-		_lane_flashes.z,
-		_lane_flashes.w,
-	])
 
 	for lane_idx: int in range(4):
-		var e: float = clampf(energies[lane_idx], 0.0, 1.0)
+		var e: float = clampf(_get_lane_flash_energy(lane_idx), 0.0, 1.0)
 		if e <= 0.004:
 			continue
 		var lane_rect: Rect2 = _resolve_hit_lane_rect(lane_idx, p_bounds)

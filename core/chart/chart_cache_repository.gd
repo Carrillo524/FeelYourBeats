@@ -9,6 +9,9 @@ const LEGACY_DEMO_SONG_KEY: String = "fyb_demo_128bpm"
 
 var cache_dir_path: String = DEFAULT_CACHE_DIR
 var records_file_path: String = DEFAULT_RECORDS_PATH
+var _records_cfg_cache: ConfigFile = null
+var _records_cfg_cached_path: String = ""
+var _records_cfg_cached_mtime: int = -1
 
 
 static func normalize_song_key(p_audio_path: String) -> String:
@@ -179,6 +182,31 @@ func build_summary_key(p_song_key: String) -> String:
 	return "summary_%s" % short_hash
 
 
+func _get_cached_records_config() -> ConfigFile:
+	if not FileAccess.file_exists(records_file_path):
+		_records_cfg_cache = null
+		_records_cfg_cached_path = ""
+		_records_cfg_cached_mtime = -1
+		return null
+	var mtime: int = FileAccess.get_modified_time(records_file_path)
+	if (
+		_records_cfg_cache != null
+		and _records_cfg_cached_path == records_file_path
+		and _records_cfg_cached_mtime == mtime
+	):
+		return _records_cfg_cache
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(records_file_path) != OK:
+		_records_cfg_cache = null
+		_records_cfg_cached_path = ""
+		_records_cfg_cached_mtime = -1
+		return null
+	_records_cfg_cache = cfg
+	_records_cfg_cached_path = records_file_path
+	_records_cfg_cached_mtime = mtime
+	return _records_cfg_cache
+
+
 func load_song_record(p_song_key: String, p_difficulty: int, p_note_type_mode: int) -> Dictionary:
 	var empty_result: Dictionary = {
 		"has_record": false,
@@ -186,11 +214,8 @@ func load_song_record(p_song_key: String, p_difficulty: int, p_note_type_mode: i
 		"best_score": 0,
 		"best_accuracy": 0.0,
 	}
-	if not FileAccess.file_exists(records_file_path):
-		return empty_result
-
-	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(records_file_path) != OK:
+	var cfg: ConfigFile = _get_cached_records_config()
+	if cfg == null:
 		return empty_result
 
 	var section: String = build_record_key(p_song_key, p_difficulty, p_note_type_mode)
@@ -216,11 +241,8 @@ func load_song_summary(p_song_key: String) -> Dictionary:
 		"last_difficulty": AutoChartGenerator.Difficulty.NORMAL,
 		"badge_text": "[--]",
 	}
-	if not FileAccess.file_exists(records_file_path):
-		return empty_summary
-
-	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(records_file_path) != OK:
+	var cfg: ConfigFile = _get_cached_records_config()
+	if cfg == null:
 		return empty_summary
 
 	var summary_section: String = build_summary_key(p_song_key)
@@ -336,6 +358,13 @@ func save_song_record_if_better(
 		DirAccess.make_dir_recursive_absolute(parent_dir)
 
 	var save_ok: bool = cfg.save(records_file_path) == OK
+	if save_ok:
+		_records_cfg_cache = cfg
+		_records_cfg_cached_path = records_file_path
+		_records_cfg_cached_mtime = FileAccess.get_modified_time(records_file_path)
+	else:
+		_records_cfg_cache = null
+		_records_cfg_cached_mtime = -1
 	return save_ok and is_better
 
 

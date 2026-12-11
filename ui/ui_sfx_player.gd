@@ -157,10 +157,11 @@ func enable_global_button_wiring() -> void:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
-	if not _global_wiring_active:
-		_global_wiring_active = true
-		if not tree.node_added.is_connected(_on_tree_node_added):
-			tree.node_added.connect(_on_tree_node_added)
+	if _global_wiring_active:
+		return
+	_global_wiring_active = true
+	if not tree.node_added.is_connected(_on_tree_node_added):
+		tree.node_added.connect(_on_tree_node_added)
 	if tree.root != null:
 		bind_buttons_in_tree(tree.root)
 

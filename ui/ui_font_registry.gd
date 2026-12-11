@@ -16,6 +16,7 @@ const COLOR_RANK_SHADOW: Color = Color(0.02, 0.04, 0.10, 0.78)
 
 static var _shared_rank_font_searched: bool = false
 static var _shared_rank_font_path: String = ""
+static var _shared_rank_font_cache: Font = null
 
 var fonts_dir_path: String = DEFAULT_FONTS_DIR
 var global_font: Font = null
@@ -197,25 +198,32 @@ func get_loaded_roles_status() -> Dictionary:
 
 
 static func _load_shared_rank_font() -> Font:
+	if _shared_rank_font_cache != null:
+		return _shared_rank_font_cache
 	if not _shared_rank_font_searched:
-		var temp_reg: UiFontRegistry = UiFontRegistry.new(DEFAULT_FONTS_DIR)
-		_shared_rank_font_path = temp_reg._find_font_path(RANK_FONT_STEM)
+		_shared_rank_font_path = _find_font_path_in_dir(DEFAULT_FONTS_DIR, RANK_FONT_STEM)
 		_shared_rank_font_searched = true
 	if _shared_rank_font_path.is_empty():
 		return null
 	if _shared_rank_font_path.begins_with("res://") and ResourceLoader.exists(_shared_rank_font_path):
 		var res: Resource = ResourceLoader.load(_shared_rank_font_path)
 		if res is Font:
-			return res as Font
+			_shared_rank_font_cache = res as Font
+			return _shared_rank_font_cache
 	if FileAccess.file_exists(_shared_rank_font_path):
 		var dynamic_font: FontFile = FontFile.new()
 		if dynamic_font.load_dynamic_font(_shared_rank_font_path) == OK:
-			return dynamic_font
+			_shared_rank_font_cache = dynamic_font
+			return _shared_rank_font_cache
 	return null
 
 
 func _find_font_path(p_stem: String) -> String:
-	var base_dir: String = fonts_dir_path.trim_suffix("/")
+	return _find_font_path_in_dir(fonts_dir_path, p_stem)
+
+
+static func _find_font_path_in_dir(p_dir_path: String, p_stem: String) -> String:
+	var base_dir: String = p_dir_path.trim_suffix("/")
 	var stem_lower: String = p_stem.to_lower()
 	var matches: Array[String] = []
 	var seen: Dictionary = {}
@@ -262,7 +270,7 @@ func _find_and_load_font(p_stem: String) -> Font:
 	return _load_font_resource(font_path)
 
 
-func _compare_by_extension_priority(p_a: String, p_b: String) -> bool:
+static func _compare_by_extension_priority(p_a: String, p_b: String) -> bool:
 	var prio_a: int = _get_extension_priority(p_a.get_extension().to_lower())
 	var prio_b: int = _get_extension_priority(p_b.get_extension().to_lower())
 	if prio_a != prio_b:
@@ -270,7 +278,7 @@ func _compare_by_extension_priority(p_a: String, p_b: String) -> bool:
 	return p_a.to_lower() < p_b.to_lower()
 
 
-func _get_extension_priority(p_ext: String) -> int:
+static func _get_extension_priority(p_ext: String) -> int:
 	var count: int = SUPPORTED_EXTENSIONS.size()
 	for i: int in range(count):
 		if SUPPORTED_EXTENSIONS[i] == p_ext:
@@ -278,7 +286,7 @@ func _get_extension_priority(p_ext: String) -> int:
 	return count
 
 
-func _load_font_resource(p_path: String) -> Font:
+static func _load_font_resource(p_path: String) -> Font:
 	if p_path.is_empty():
 		return null
 	if p_path.begins_with("res://") and ResourceLoader.exists(p_path):

@@ -26,6 +26,9 @@ const STREAK_MAX_WIDTH_PX: float = 2.6
 const STREAK_MIN_LENGTH_PX: float = 22.0
 const STREAK_MAX_LENGTH_PX: float = 48.0
 const STREAK_GRADIENT_SEGMENTS: int = 5
+const STREAK_SEG_ALPHA_FACTORS: PackedFloat32Array = [0.0141, 0.1079, 0.2774, 0.5174, 0.8226]
+const SHOOTING_STAR_SEG_ALPHA_FACTORS: PackedFloat32Array = [0.0101, 0.0771, 0.1981, 0.3695, 0.5875, 0.8482]
+const SHOOTING_STAR_DIR: Vector2 = Vector2(0.829038, 0.559193)
 const SPARKLE_BRIGHTNESS_BEAT_BOOST: float = 0.72
 const SPARKLE_MOTION_DROP_BOOST: float = 1.80
 const SPARKLE_BASE_HALO_SCALE: float = 4.2
@@ -600,8 +603,10 @@ func _rebuild_pool() -> void:
 		_active_count = 0
 		_resize_arrays(0)
 		_needs_clear_draw = true
+		set_process(false)
 		queue_redraw()
 		return
+	set_process(true)
 
 	var base_target: int = _config.get_effective_particle_count()
 	var target_count: int = maxi(1, int(round(float(base_target) * _vfx_relief_scale))) if base_target > 0 else 0
@@ -908,7 +913,7 @@ func _draw_mist() -> void:
 			var t_tail: float = float(seg_idx) / float(seg_count)
 			var t_head: float = float(seg_idx + 1) / float(seg_count)
 			var t_mid: float = (t_tail + t_head) * 0.5
-			var seg_alpha: float = tip_alpha * pow(t_mid, 1.85)
+			var seg_alpha: float = tip_alpha * STREAK_SEG_ALPHA_FACTORS[seg_idx]
 			if seg_alpha <= 0.004:
 				continue
 
@@ -1124,8 +1129,7 @@ func _draw_shooting_stars() -> void:
 			continue
 
 		var head: Vector2 = _pos[i]
-		var angle_rad: float = _angle[i]
-		var dir: Vector2 = Vector2(cos(angle_rad), sin(angle_rad))
+		var dir: Vector2 = SHOOTING_STAR_DIR
 		var tail_len: float = _size_param[i] * length_mult
 		var width_px: float = _ang_vel[i]
 
@@ -1145,7 +1149,7 @@ func _draw_shooting_stars() -> void:
 			var t0: float = float(seg_idx) / float(seg_count)
 			var t1: float = float(seg_idx + 1) / float(seg_count)
 			var t_mid: float = (t0 + t1) * 0.5
-			var seg_alpha: float = head_alpha * pow(t_mid, 1.85)
+			var seg_alpha: float = head_alpha * SHOOTING_STAR_SEG_ALPHA_FACTORS[seg_idx]
 			if seg_alpha <= 0.004:
 				continue
 

@@ -15,21 +15,36 @@ const ANDROID_DECODABLE_EXTENSIONS: PackedStringArray = [
 
 static var _override_singleton: Object = null
 static var _override_cache_dir: String = ""
+static var _last_decode_error: String = ""
 
 
 static func set_test_overrides(p_singleton: Object, p_cache_dir: String = "") -> void:
 	_override_singleton = p_singleton
 	_override_cache_dir = p_cache_dir
+	_last_decode_error = ""
 
 
 static func clear_test_overrides() -> void:
 	_override_singleton = null
 	_override_cache_dir = ""
+	_last_decode_error = ""
+
+
+static func get_last_decode_error() -> String:
+	return _last_decode_error
+
+
+static func request_cancel() -> void:
+	var plugin: Object = _get_plugin_singleton()
+	if plugin != null and plugin.has_method("requestCancel"):
+		plugin.call("requestCancel")
 
 
 static func _get_plugin_singleton() -> Object:
 	if _override_singleton != null:
-		return _override_singleton
+		if is_instance_valid(_override_singleton):
+			return _override_singleton
+		_override_singleton = null
 	if Engine.has_singleton(PLUGIN_SINGLETON_NAME):
 		return Engine.get_singleton(PLUGIN_SINGLETON_NAME)
 	return null
@@ -98,12 +113,17 @@ static func decode_to_cached_wav(p_source_path: String) -> Dictionary:
 
 	var source_for_android: String = _to_native_source_path(cleaned)
 	var dest_global_path: String = ProjectSettings.globalize_path(dest_user_path)
+	_last_decode_error = ""
 	var result_str: String = str(plugin.call("decodeToWavFile", source_for_android, dest_global_path))
 	if result_str != "OK" or not _is_valid_cached_wav(dest_user_path):
+		if FileAccess.file_exists(dest_user_path):
+			DirAccess.remove_absolute(dest_user_path)
+		var err_msg: String = result_str if not result_str.is_empty() else "Error al decodificar el archivo de audio."
+		_last_decode_error = err_msg
 		return {
 			"ok": false,
 			"wav_path": "",
-			"error": result_str if not result_str.is_empty() else "Error al decodificar el archivo de audio.",
+			"error": err_msg,
 		}
 
 	_evict_old_decoded_wavs(cache_dir, dest_file_name)
@@ -138,8 +158,16 @@ static func _is_valid_cached_wav(p_wav_path: String) -> bool:
 	if f == null:
 		return false
 	var length: int = f.get_length()
+	if length < MIN_VALID_WAV_BYTES:
+		f.close()
+		return false
+	var hdr: PackedByteArray = f.get_buffer(12)
 	f.close()
-	return length >= MIN_VALID_WAV_BYTES
+	return (
+		hdr.size() >= 12
+		and hdr[0] == 0x52 and hdr[1] == 0x49 and hdr[2] == 0x46 and hdr[3] == 0x46
+		and hdr[8] == 0x57 and hdr[9] == 0x41 and hdr[10] == 0x56 and hdr[11] == 0x45
+	)
 
 
 static func _evict_old_decoded_wavs(p_cache_dir: String, p_keep_file_name: String) -> void:
