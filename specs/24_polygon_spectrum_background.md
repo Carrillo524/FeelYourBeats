@@ -1,7 +1,7 @@
-# Spec 24 — Fondo Reactivo `"Polígono"` (Espectro Simétrico Neón)
+# Spec 24 — Fondo Reactivo `"Espectro"` (Espectro Simétrico Neón)
 
 ## 1. Nombre y Objetivo
-- **Nombre:** Nuevo estilo de fondo reactivo **`"Polígono"`** (`polygon`).
+- **Nombre:** Nuevo estilo de fondo reactivo **`"Espectro"`** (ID interno persistido `polygon` para compatibilidad hacia atrás con `user_settings.cfg`; acepta alias `"espectro"`, `"poligono"`, `"polígono"`).
 - **Objetivo:** Añadir un quinto estilo de fondo seleccionable en Ajustes que renderice el espectro de frecuencias de la canción como una **curva/polígono continuo tipo histograma suavizado**, **simétrico desde el eje horizontal central** (graves al centro, medios y agudos hacia ambos bordes), con coloreado neón controlado que respete la legibilidad de las notas, intensificación de brillo y blur multicapa en Drops, adaptación fluida a relaciones de aspecto `9:16` y `16:9`, integración nativa con la compuerta de silencio de Spec 23 y **0 alocaciones por frame**.
 
 ---
@@ -22,9 +22,9 @@
 | :--- | :--- | :--- |
 | **CREAR** | `specs/24_polygon_spectrum_background.md` | Contrato SDD del espectro multibanda aditivo, curva simétrica, reglas de estética/legibilidad, responsividad `9:16`/`16:9` y pruebas. |
 | **MODIFICAR** | `core/audio/audio_analyzer.gd` | Añadir señal aditiva y bajo demanda `spectrum_bands_updated(bands: PackedFloat32Array)` de `16` bandas logarítmicas (`32 Hz .. 12800 Hz`) con compensación perceptual y buffer preasignado. Activa solo cuando `multi_band_enabled == true`. |
-| **MODIFICAR** | `vfx/reactive_background_config.gd` | Registrar `STYLE_POLYGON = "polygon"` en `SUPPORTED_STYLES`, `sanitize_style()` y `style_to_label()` (`"Polígono"`). |
+| **MODIFICAR** | `vfx/reactive_background_config.gd` | Registrar `STYLE_POLYGON = "polygon"` en `SUPPORTED_STYLES`, `sanitize_style()` (aceptando `"polygon"`, `"poligono"`, `"polígono"`, `"espectro"`) y `style_to_label()` (`"Espectro"`). |
 | **MODIFICAR** | `vfx/reactive_background.gd` | Implementar estado, envolvente temporal por banda, suavizado espacial + spline Catmull-Rom simétrico desde el centro, renderizado de polígono relleno + eco + blur neón multicapa en Drop, activación automática de `multi_band_enabled` y soporte completo de `EFECTO DE ACIERTO` encima. |
-| **MODIFICAR** | `ui/main_menu.gd` | Añadir el botón `"Polígono"` en `ESTILO DE FONDO` dentro de Ajustes (`bg_style_rows`) manteniendo layout compacto y `MOUSE_FILTER_PASS`. |
+| **MODIFICAR** | `ui/main_menu.gd` | Añadir el botón `"Espectro"` en `ESTILO DE FONDO` dentro de Ajustes (`bg_style_rows`) manteniendo layout compacto y `MOUSE_FILTER_PASS`. |
 
 ### Exclusiones Explícitas
 - **NO** se edita ningún archivo `.tscn`.
@@ -86,9 +86,9 @@
 ---
 
 ## 5. Criterios de Aceptación Verificables
-1. **Persistencia y sanitización:** `ReactiveBackgroundConfig` acepta `"polygon"`, `"poligono"`, `"polígono"`, lo guarda y carga correctamente en `user_settings.cfg` y devuelve etiqueta `"Polígono"`.
+1. **Persistencia y sanitización:** `ReactiveBackgroundConfig` acepta `"polygon"`, `"poligono"`, `"polígono"` y `"espectro"`, lo guarda y carga correctamente en `user_settings.cfg` y devuelve etiqueta `"Espectro"`.
 2. **Multibanda bajo demanda:** `AudioAnalyzer.is_multi_band_enabled()` es `true` solo cuando el estilo activo es `polygon`, y `false` al cambiar a `classic`, `nebula`, `aurora` o `eclipse`. Las `16` bandas logarítmicas cubren estrictamente `32 Hz .. 12800 Hz` en orden creciente.
 3. **Simetría exacta y responsividad:** Tanto en `1080×1920` (`9:16`) como en `1920×1080` (`16:9`), los puntos de la curva generados en `_polygon_curve_pts` son horizontalmente simétricos respecto a `width * 0.5` (`abs(y[i] - y[N - 1 - i]) < 0.01`), respetan la cota de altura máxima (`y >= h * (1.0 - max_height_ratio)`) y mantienen RGB `<= 0.92`.
 4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.38` y RGB `<= 0.92`.
-5. **Silencio limpio:** En silencio sostenido, todas las bandas suavizadas convergen a `0.0`, el drop boost converge a `0.0` y los beats de `DSPClock` no disparan pulsos en `"Polígono"`.
-6. **UI de Ajustes:** `MainMenu` crea el botón `BackgroundStyle_polygon` con etiqueta `"Polígono"` y al seleccionarlo aplica el estilo en vivo y lo persiste.
+5. **Silencio limpio:** En silencio sostenido, todas las bandas suavizadas convergen a `0.0`, el drop boost converge a `0.0` y los beats de `DSPClock` no disparan pulsos en `"Espectro"`.
+6. **UI de Ajustes:** `MainMenu` crea el botón `BackgroundStyle_polygon` con etiqueta `"Espectro"` y al seleccionarlo aplica el estilo en vivo y lo persiste.

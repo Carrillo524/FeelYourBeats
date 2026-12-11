@@ -136,7 +136,7 @@ static func sanitize_style(p_raw_style: String) -> String:
 			return STYLE_AURORA
 		STYLE_ECLIPSE:
 			return STYLE_ECLIPSE
-		STYLE_POLYGON, "poligono", "polígono":
+		STYLE_POLYGON, "poligono", "polígono", "espectro":
 			return STYLE_POLYGON
 		_:
 			# Legacy "shooting_stars" (migrated to particles) and unknown values safely fall back to Classic
@@ -175,7 +175,7 @@ static func style_to_label(p_style: String) -> String:
 		STYLE_ECLIPSE:
 			return "Eclipse"
 		STYLE_POLYGON:
-			return "Polígono"
+			return "Espectro"
 		_:
 			return "Clásico"
 
