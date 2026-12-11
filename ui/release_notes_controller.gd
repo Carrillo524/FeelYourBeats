@@ -11,7 +11,7 @@ const RELEASE_STATE_SECTION: String = "release_notes"
 const RELEASE_STATE_KEY_LAST_READ: String = "last_read_release_tag"
 const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
 const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
-const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.0:\n• Nuevo fondo reactivo «Espectro»: espectro simétrico neón de 16 bandas con realce adaptativo (sin meseta en EDM denso) y brillo potenciado en Drops.\n• Compuerta de silencio real: adiós a los beats fantasma en pausas o partes mudas de la canción.\n• Entrada bloqueada en pausa: se desactivan toques y teclado durante la pausa, el conteo 3-2-1 y los resultados.\n• Detección de notas mejorada: mayor sensibilidad en intros suaves y canciones de solo piano (caché v7).\n• VFX de gameplay unificados: 6 estilos de impacto sin solapamiento táctil, «Estrella» con destello difuminado y física mejorada en «Fractura».\n• Almacenamiento limpio: ya no duplica tus canciones importadas (con migración automática que conserva todos tus récords).\n• Soporte nativo en Android para audio M4A/AAC, OPUS y FLAC mediante decodificador nativo integrado."
+const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.1:\n• Corrección en Android del selector de archivos para importar pistas M4A/AAC: ahora incluye el filtro MIME «audio/*» para que los archivos M4A no aparezcan bloqueados en el explorador del sistema.\n• Mensaje de formatos soportados actualizado cuando el decodificador nativo de Android está activo (MP3, OGG, WAV, M4A, AAC, OPUS y FLAC)."
 
 static var _cached_local_app_version: String = ""
 
@@ -32,10 +32,10 @@ var _unread_cache_dirty: bool = true
 
 static func get_local_app_version() -> String:
 	if _cached_local_app_version.is_empty():
-		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.0")).strip_edges()
+		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.1")).strip_edges()
 		if raw_ver.begins_with("v") or raw_ver.begins_with("V"):
 			raw_ver = raw_ver.substr(1)
-		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.0"
+		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.1"
 	return _cached_local_app_version
 
 
