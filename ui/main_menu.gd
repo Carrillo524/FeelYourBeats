@@ -1531,10 +1531,30 @@ func _prune_legacy_imported_recent_tracks(p_legacy_prefix: String) -> int:
 	return pruned_count
 
 
+func _get_active_supported_audio_extensions() -> PackedStringArray:
+	if not AndroidAudioDecoder.is_available():
+		return SUPPORTED_AUDIO_EXTENSIONS
+	var combined: PackedStringArray = SUPPORTED_AUDIO_EXTENSIONS.duplicate()
+	for i: int in range(AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS.size()):
+		var extra_ext: String = AndroidAudioDecoder.ANDROID_DECODABLE_EXTENSIONS[i]
+		if not combined.has(extra_ext):
+			combined.append(extra_ext)
+	return combined
+
+
+func _build_audio_file_dialog_filters() -> PackedStringArray:
+	if AndroidAudioDecoder.is_available():
+		return PackedStringArray(["*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio"])
+	return PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+
+
 func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 	var cleaned: String = p_source_path.strip_edges()
 	if cleaned.is_empty():
 		return {"ok": false, "error": "Ruta de archivo vacía."}
+
+	if cleaned.begins_with("content://") and AndroidAudioDecoder.is_available():
+		AndroidAudioDecoder.take_persistable_read_permission(cleaned)
 
 	if not FileAccess.file_exists(cleaned):
 		return {"ok": false, "error": "No se encontró el archivo de audio seleccionado."}
@@ -1543,8 +1563,9 @@ func import_external_track_to_storage(p_source_path: String) -> Dictionary:
 	if header_bytes.is_empty():
 		return {"ok": false, "error": "No se pudo leer el archivo de audio seleccionado."}
 
+	var allowed_exts: PackedStringArray = _get_active_supported_audio_extensions()
 	var detected_ext: String = AudioAnalyzer.detect_audio_extension_from_bytes(header_bytes, cleaned)
-	if detected_ext.is_empty() or not SUPPORTED_AUDIO_EXTENSIONS.has(detected_ext):
+	if detected_ext.is_empty() or not allowed_exts.has(detected_ext):
 		var unsupported_codec: String = AudioAnalyzer.detect_unsupported_codec_label(header_bytes, cleaned)
 		if not unsupported_codec.is_empty():
 			return {
@@ -2946,6 +2967,7 @@ func _open_import_file_dialog(p_platform_name: String) -> void:
 		return
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.use_native_dialog = true
+	_file_dialog.filters = _build_audio_file_dialog_filters()
 	if p_platform_name == "Android":
 		if DirAccess.dir_exists_absolute(ANDROID_SHARED_STORAGE_DIR):
 			_file_dialog.current_dir = ANDROID_SHARED_STORAGE_DIR
@@ -3942,7 +3964,11 @@ func _format_song_display_title(p_raw_path: String) -> String:
 		file_part = file_part.substr(colon_idx + 1)
 
 	var ext_lower: String = file_part.get_extension().to_lower()
-	var base_name: String = file_part.get_basename() if SUPPORTED_AUDIO_EXTENSIONS.has(ext_lower) else file_part
+	var known_audio_ext: bool = (
+		SUPPORTED_AUDIO_EXTENSIONS.has(ext_lower)
+		or AndroidAudioDecoder.is_decodable_extension(ext_lower)
+	)
+	var base_name: String = file_part.get_basename() if known_audio_ext else file_part
 	var cleaned: String = " ".join(base_name.replace("\t", " ").split(" ", false)).strip_edges()
 	return cleaned if not cleaned.is_empty() else "Pista"
 
@@ -4925,7 +4951,7 @@ func _ensure_ui_nodes() -> void:
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.use_native_dialog = true
-	_file_dialog.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Pistas de Audio"])
+	_file_dialog.filters = _build_audio_file_dialog_filters()
 	_file_dialog.file_selected.connect(_on_file_selected)
 	add_child(_file_dialog)
 

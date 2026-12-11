@@ -289,20 +289,45 @@ static func detect_audio_extension_from_bytes(
 	p_fallback_path: String = ""
 ) -> String:
 	var byte_count: int = p_bytes.size()
+	var android_decoder_ready: bool = AndroidAudioDecoder.is_available()
+	var fallback_ext: String = p_fallback_path.get_extension().to_lower()
+
 	if byte_count >= 4:
-		# OGG container: "OggS" — ONLY accept Ogg Vorbis (reject Ogg Opus / Ogg FLAC)
+		# OGG container: "OggS" — Ogg Vorbis natively; Ogg Opus / Ogg FLAC via Android native decoder
 		if (
 			p_bytes[0] == 0x4F
 			and p_bytes[1] == 0x67
 			and p_bytes[2] == 0x67
 			and p_bytes[3] == 0x53
 		):
-			if _bytes_contain_ascii(p_bytes, "OpusHead", 96) or _bytes_contain_ascii(p_bytes, "FLAC", 64):
-				return ""
+			if _bytes_contain_ascii(p_bytes, "OpusHead", 96):
+				return "opus" if android_decoder_ready else ""
+			if _bytes_contain_ascii(p_bytes, "FLAC", 64):
+				return "flac" if android_decoder_ready else ""
 			return "ogg"
+		# Native FLAC: "fLaC"
+		if (
+			p_bytes[0] == 0x66
+			and p_bytes[1] == 0x4C
+			and p_bytes[2] == 0x61
+			and p_bytes[3] == 0x43
+		):
+			return "flac" if android_decoder_ready else ""
 		# MP3 with ID3v2 header: "ID3"
 		if p_bytes[0] == 0x49 and p_bytes[1] == 0x44 and p_bytes[2] == 0x33:
 			return "mp3"
+
+	if byte_count >= 8:
+		# ISO Base Media / M4A / AAC-in-MP4: "ftyp" at offset 4
+		if (
+			p_bytes[4] == 0x66
+			and p_bytes[5] == 0x74
+			and p_bytes[6] == 0x79
+			and p_bytes[7] == 0x70
+		):
+			if android_decoder_ready:
+				return "mp4" if fallback_ext == "mp4" else "m4a"
+			return ""
 
 	if byte_count >= 12:
 		# WAV: "RIFF" ... "WAVE"
@@ -319,6 +344,7 @@ static func detect_audio_extension_from_bytes(
 			return "wav"
 
 	# Raw MP3 frame sync header (11-bit sync 0xFFE0, valid MPEG version != 01, valid layer != 00)
+	# or raw ADTS AAC sync header (0xFFF0 / 0xFFF8, layer == 00) when Android decoder is active
 	if byte_count >= 2:
 		var scan_limit: int = mini(byte_count - 1, 16)
 		for offset: int in range(scan_limit):
@@ -326,11 +352,14 @@ static func detect_audio_extension_from_bytes(
 			var b1: int = p_bytes[offset + 1]
 			if b0 == 0xFF and (b1 & 0xE0) == 0xE0 and (b1 & 0x18) != 0x08 and (b1 & 0x06) != 0x00:
 				return "mp3"
+			if android_decoder_ready and b0 == 0xFF and (b1 & 0xF6) == 0xF0:
+				return "aac"
 			if b0 != 0x00:
 				break
 
-	var fallback_ext: String = p_fallback_path.get_extension().to_lower()
 	if fallback_ext == "mp3" or fallback_ext == "ogg" or fallback_ext == "wav":
+		return fallback_ext
+	if android_decoder_ready and AndroidAudioDecoder.is_decodable_extension(fallback_ext):
 		return fallback_ext
 	return ""
 
@@ -379,9 +408,16 @@ static func extract_audio_metadata_title_from_file(p_path: String) -> String:
 		file.seek(file_len - 128)
 		var tail_bytes: PackedByteArray = file.get_buffer(128)
 		file.close()
-		return _extract_id3v1_title(tail_bytes)
+		var id3v1_title: String = _extract_id3v1_title(tail_bytes)
+		if not id3v1_title.is_empty():
+			return id3v1_title
+		if AndroidAudioDecoder.is_available():
+			return AndroidAudioDecoder.extract_metadata_title(p_path)
+		return ""
 
 	file.close()
+	if AndroidAudioDecoder.is_available():
+		return AndroidAudioDecoder.extract_metadata_title(p_path)
 	return ""
 
 
@@ -669,6 +705,23 @@ static func _extract_ogg_vorbis_title(p_bytes: PackedByteArray) -> String:
 	return _combine_metadata_artist_title(found_artist, found_title)
 
 
+static func _load_android_decoded_wav_stream(p_path: String) -> AudioStream:
+	if not AndroidAudioDecoder.is_available():
+		return null
+	var dec: Dictionary = AndroidAudioDecoder.decode_to_cached_wav(p_path)
+	if not (dec.get("ok", false) as bool):
+		return null
+	var wav_path: String = str(dec.get("wav_path", ""))
+	if wav_path.is_empty():
+		return null
+	var wav_stream: AudioStream = AudioStreamWAV.load_from_file(wav_path)
+	if wav_stream == null:
+		var wav_bytes: PackedByteArray = FileAccess.get_file_as_bytes(wav_path)
+		if not wav_bytes.is_empty():
+			wav_stream = AudioStreamWAV.load_from_buffer(wav_bytes)
+	return wav_stream
+
+
 func load_audio_stream(p_path: String) -> AudioStream:
 	if p_path.is_empty():
 		return null
@@ -678,15 +731,16 @@ func load_audio_stream(p_path: String) -> AudioStream:
 		if res is AudioStream:
 			return res as AudioStream
 
-	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 32)
+	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 96)
 	if header_bytes.is_empty() and not FileAccess.file_exists(p_path):
 		return null
 
-	var ext: String = p_path.get_extension().to_lower()
-	if ext != "wav" and ext != "ogg" and ext != "mp3":
-		ext = detect_audio_extension_from_bytes(header_bytes, p_path)
+	var ext: String = detect_audio_extension_from_bytes(header_bytes, p_path)
 	if ext.is_empty():
 		return null
+
+	if AndroidAudioDecoder.is_decodable_extension(ext):
+		return _load_android_decoded_wav_stream(p_path)
 
 	var stream: AudioStream = null
 	match ext:
@@ -719,14 +773,20 @@ func load_audio_stream(p_path: String) -> AudioStream:
 static func load_external_audio_stream_data(p_path: String) -> AudioStream:
 	if p_path.is_empty():
 		return null
-	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(p_path)
-	if raw_bytes.is_empty():
+
+	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 96)
+	if header_bytes.is_empty():
 		return null
 
-	var ext: String = p_path.get_extension().to_lower()
-	if ext != "wav" and ext != "ogg" and ext != "mp3":
-		ext = detect_audio_extension_from_bytes(raw_bytes, p_path)
+	var ext: String = detect_audio_extension_from_bytes(header_bytes, p_path)
 	if ext.is_empty():
+		return null
+
+	if AndroidAudioDecoder.is_decodable_extension(ext):
+		return _load_android_decoded_wav_stream(p_path)
+
+	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(p_path)
+	if raw_bytes.is_empty():
 		return null
 
 	match ext:
