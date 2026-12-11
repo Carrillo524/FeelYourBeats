@@ -9,6 +9,7 @@ const STYLE_NEBULA: String = "nebula"
 const STYLE_WAVES: String = "waves"
 const STYLE_AURORA: String = "aurora"
 const STYLE_ECLIPSE: String = "eclipse"
+const STYLE_POLYGON: String = "polygon"
 
 const LEVEL_LOW: String = "low"
 const LEVEL_MEDIUM: String = "medium"
@@ -23,6 +24,7 @@ const SUPPORTED_STYLES: PackedStringArray = [
 	STYLE_NEBULA,
 	STYLE_AURORA,
 	STYLE_ECLIPSE,
+	STYLE_POLYGON,
 ]
 
 const SUPPORTED_LEVELS: PackedStringArray = [
@@ -134,6 +136,8 @@ static func sanitize_style(p_raw_style: String) -> String:
 			return STYLE_AURORA
 		STYLE_ECLIPSE:
 			return STYLE_ECLIPSE
+		STYLE_POLYGON, "poligono", "polígono":
+			return STYLE_POLYGON
 		_:
 			# Legacy "shooting_stars" (migrated to particles) and unknown values safely fall back to Classic
 			return STYLE_CLASSIC
@@ -170,6 +174,8 @@ static func style_to_label(p_style: String) -> String:
 			return "Aurora"
 		STYLE_ECLIPSE:
 			return "Eclipse"
+		STYLE_POLYGON:
+			return "Polígono"
 		_:
 			return "Clásico"
 

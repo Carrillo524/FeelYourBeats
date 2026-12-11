@@ -5325,8 +5325,15 @@ func _build_browser_screen_ui() -> void:
 
 	_bg_style_buttons.clear()
 	var bg_style_rows: Array[PackedStringArray] = [
-		PackedStringArray([ReactiveBackgroundConfig.STYLE_CLASSIC, ReactiveBackgroundConfig.STYLE_NEBULA]),
-		PackedStringArray([ReactiveBackgroundConfig.STYLE_AURORA, ReactiveBackgroundConfig.STYLE_ECLIPSE]),
+		PackedStringArray([
+			ReactiveBackgroundConfig.STYLE_CLASSIC,
+			ReactiveBackgroundConfig.STYLE_NEBULA,
+			ReactiveBackgroundConfig.STYLE_AURORA,
+		]),
+		PackedStringArray([
+			ReactiveBackgroundConfig.STYLE_ECLIPSE,
+			ReactiveBackgroundConfig.STYLE_POLYGON,
+		]),
 	]
 	for bg_row_idx: int in range(bg_style_rows.size()):
 		var bg_row: HBoxContainer = HBoxContainer.new()

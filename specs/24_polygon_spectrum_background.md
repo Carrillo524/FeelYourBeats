@@ -1,0 +1,94 @@
+# Spec 24 — Fondo Reactivo `"Polígono"` (Espectro Simétrico Neón)
+
+## 1. Nombre y Objetivo
+- **Nombre:** Nuevo estilo de fondo reactivo **`"Polígono"`** (`polygon`).
+- **Objetivo:** Añadir un quinto estilo de fondo seleccionable en Ajustes que renderice el espectro de frecuencias de la canción como una **curva/polígono continuo tipo histograma suavizado**, **simétrico desde el eje horizontal central** (graves al centro, medios y agudos hacia ambos bordes), con coloreado neón controlado que respete la legibilidad de las notas, intensificación de brillo y blur multicapa en Drops, adaptación fluida a relaciones de aspecto `9:16` y `16:9`, integración nativa con la compuerta de silencio de Spec 23 y **0 alocaciones por frame**.
+
+---
+
+## 2. Alcance Exacto y Exclusiones
+
+### Archivos Inspeccionados
+- `AGENTS.md`
+- `specs/23_silence_gate_no_ghost_beats.md`
+- `core/audio/audio_analyzer.gd`
+- `vfx/reactive_background_config.gd`
+- `vfx/reactive_background.gd`
+- `gameplay/game_session.gd`
+- `ui/main_menu.gd`
+
+### Archivos Creados / Modificados
+| Acción | Archivo | Propósito |
+| :--- | :--- | :--- |
+| **CREAR** | `specs/24_polygon_spectrum_background.md` | Contrato SDD del espectro multibanda aditivo, curva simétrica, reglas de estética/legibilidad, responsividad `9:16`/`16:9` y pruebas. |
+| **MODIFICAR** | `core/audio/audio_analyzer.gd` | Añadir señal aditiva y bajo demanda `spectrum_bands_updated(bands: PackedFloat32Array)` de `16` bandas logarítmicas (`32 Hz .. 12800 Hz`) con compensación perceptual y buffer preasignado. Activa solo cuando `multi_band_enabled == true`. |
+| **MODIFICAR** | `vfx/reactive_background_config.gd` | Registrar `STYLE_POLYGON = "polygon"` en `SUPPORTED_STYLES`, `sanitize_style()` y `style_to_label()` (`"Polígono"`). |
+| **MODIFICAR** | `vfx/reactive_background.gd` | Implementar estado, envolvente temporal por banda, suavizado espacial + spline Catmull-Rom simétrico desde el centro, renderizado de polígono relleno + eco + blur neón multicapa en Drop, activación automática de `multi_band_enabled` y soporte completo de `EFECTO DE ACIERTO` encima. |
+| **MODIFICAR** | `ui/main_menu.gd` | Añadir el botón `"Polígono"` en `ESTILO DE FONDO` dentro de Ajustes (`bg_style_rows`) manteniendo layout compacto y `MOUSE_FILTER_PASS`. |
+
+### Exclusiones Explícitas
+- **NO** se edita ningún archivo `.tscn`.
+- **NO** se modifica la firma ni el comportamiento de `AudioAnalyzer.spectrum_updated(bass, mid, high, total)`.
+- **NO** se altera la calibración visual ni el costo de CPU de `Clásico`, `Nebulosa`, `Aurora` ni `Eclipse` (`multi_band_enabled` permanece `false` cuando otro fondo está activo).
+- **NO** se modifica `vfx/reactive_backdrop.gdshader`.
+
+---
+
+## 3. Contrato de Espectro Multibanda Bajo Demanda (`AudioAnalyzer`)
+- **Constantes:**
+  - `MULTI_BAND_COUNT: int = 16`
+  - `MULTI_BAND_MIN_HZ: float = 32.0`
+  - `MULTI_BAND_MAX_HZ: float = 12800.0`
+- **Bandas logarítmicas:** bordes precalculados una sola vez como progresión geométrica $f_k = f_{\min} \cdot (f_{\max}/f_{\min})^{k / 16}$ para $k \in [0..16]$.
+- **Compensación perceptual:** ganancia suave creciente desde graves (`~0.92`) hacia agudos (`~1.38`) + compresión ligera (`pow(v, 0.88)`) para evitar que solo se levante el centro y los flancos queden planos.
+- **Integración con compuerta de silencio:** si `not is_audio_present()`, el buffer emitido contiene `0.0` en todas las bandas.
+- **API pública:**
+  - `signal spectrum_bands_updated(bands: PackedFloat32Array)`
+  - `@export var multi_band_enabled: bool = false`
+  - `func set_multi_band_enabled(p_enabled: bool) -> void`
+  - `func is_multi_band_enabled() -> bool`
+  - `func get_multi_band_edges_hz() -> PackedFloat32Array`
+
+---
+
+## 4. Diseño Visual, Estética y Responsividad (`ReactiveBackground`)
+
+### 4.1 Simetría desde el Centro y Responsividad (`9:16` ↔ `16:9`)
+- **Mapeo simétrico:**
+  - Las `16` bandas (`0..15`, graves → agudos) se reflejan horizontalmente desde `x = width * 0.5`:
+    - Banda `0` (sub-graves) en el centro (`x = 0.5 * w`).
+    - Bandas `1..15` hacia la derecha (`0.5 * w .. w`) y reflejadas exactamente hacia la izquierda (`0.5 * w .. 0.0`).
+  - Se aplica un suavizado espacial `[0.18, 0.64, 0.18]` y una atenuación suave en los extremos (`x = 0` y `x = w`) para evitar cortes bruscos contra los bordes de pantalla.
+  - Los `31` puntos de control simétricos se interpolan mediante **Catmull-Rom** (`3` subdivisiones por tramo → `91` puntos finales en buffers preasignados, 0 alocaciones por frame).
+- **Adaptación a relación de aspecto (`_aspect_ratio = w / h`):**
+  - `aspect_t = clampf((_aspect_ratio - 0.5625) / (1.7778 - 0.5625), 0.0, 1.0)`
+  - Altura máxima de pico relativa al alto actual del viewport: `lerpf(0.40, 0.46, aspect_t) * h`, anclada en el borde inferior (`y = h`) para enmarcar la parte baja sin invadir la zona superior de lectura de notas.
+  - Grosor de trazo y radios de blur escalados proporcionalmente a `scale_unit = clampf(minf(w, h) / 1080.0, 0.55, 1.35)` para verse igual de equilibrado en `1080×1920` (móvil 9:16) y `1920×1080` (PC 16:9 fullscreen).
+
+### 4.2 Protección de Estética y Legibilidad (Anti-Jitter y Anti-Bleach-Out)
+- **Envolvente temporal asimétrica por banda:** ataque rápido (`18.0/s`) y caída fluida (`5.2/s`, `7.5/s` en silencio) para eliminar temblor/dientes de sierra de la FFT cruda.
+- **Paleta neón controlada (`POLYGON_MAX_RGB_CHANNEL = 0.92`):**
+  - Centro (graves): cian-turquesa neón (`Color(0.14, 0.90, 0.92, 1.0)`).
+  - Flancos medios: azul eléctrico (`Color(0.24, 0.54, 0.92, 1.0)`).
+  - Extremos (agudos): violeta neón (`Color(0.62, 0.24, 0.92, 1.0)`).
+  - En **Drop**, desplazamiento controlado hacia acentos cian-magenta/violeta con canales capados `<= 0.92` (sin saturar a blanco puro).
+- **Capas de renderizado (en orden):**
+  1. Gradiente vertical oscuro base (`POLYGON_BASE_TOP_COLOR` → `POLYGON_BASE_BOTTOM_COLOR`).
+  2. Velo atmosférico sutil detrás del polígono (se intensifica suavemente en Drop, alpha `<= 0.18`).
+  3. Eco secundario suave (`~0.68x` de amplitud, omitido si `_vfx_relief_scale < 0.75`).
+  4. Relleno translúcido degradado del polígono (cresta `alpha <= 0.26`, base `alpha <= 0.10`).
+  5. Contorno neón con **3 pasadas de blur** (halo ancho difuso + glow medio + línea nítida de cresta) cuyo ancho de blur y brillo se intensifican suavemente con `_polygon_drop_boost`.
+  6. `_draw_global_note_hit_flashes(bounds)` para compatibilidad total con los efectos de acierto (`Clásico`, `Estrella`, `Corona`).
+
+### 4.3 Integración con Compuerta de Silencio (Spec 23)
+- En silencio (`not _audio_audible`), las 16 bandas suavizadas decaen limpiamente a `0.0`, `_polygon_drop_boost` decae a `0.0` y los beats fantasma son ignorados (`_polygon_pulse_count` no aumenta).
+
+---
+
+## 5. Criterios de Aceptación Verificables
+1. **Persistencia y sanitización:** `ReactiveBackgroundConfig` acepta `"polygon"`, `"poligono"`, `"polígono"`, lo guarda y carga correctamente en `user_settings.cfg` y devuelve etiqueta `"Polígono"`.
+2. **Multibanda bajo demanda:** `AudioAnalyzer.is_multi_band_enabled()` es `true` solo cuando el estilo activo es `polygon`, y `false` al cambiar a `classic`, `nebula`, `aurora` o `eclipse`. Las `16` bandas logarítmicas cubren estrictamente `32 Hz .. 12800 Hz` en orden creciente.
+3. **Simetría exacta y responsividad:** Tanto en `1080×1920` (`9:16`) como en `1920×1080` (`16:9`), los puntos de la curva generados en `_polygon_curve_pts` son horizontalmente simétricos respecto a `width * 0.5` (`abs(y[i] - y[N - 1 - i]) < 0.01`), respetan la cota de altura máxima (`y >= h * (1.0 - max_height_ratio)`) y mantienen RGB `<= 0.92`.
+4. **Efecto Drop:** Al activar un Drop audible, aumentan el brillo/glow (`get_polygon_glow_intensity()`) y el multiplicador de blur (`get_polygon_blur_multiplier()`), manteniendo `fill_alpha <= 0.28` y RGB `<= 0.92`.
+5. **Silencio limpio:** En silencio sostenido, todas las bandas suavizadas convergen a `0.0`, el drop boost converge a `0.0` y los beats de `DSPClock` no disparan pulsos en `"Polígono"`.
+6. **UI de Ajustes:** `MainMenu` crea el botón `BackgroundStyle_polygon` con etiqueta `"Polígono"` y al seleccionarlo aplica el estilo en vivo y lo persiste.

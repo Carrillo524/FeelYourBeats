@@ -7,6 +7,7 @@ signal spectrum_updated(
 	high_energy: float,
 	total_energy: float
 )
+signal spectrum_bands_updated(bands: PackedFloat32Array)
 signal audio_presence_changed(is_audible: bool)
 
 const DEFAULT_HOP_SEC: float = 0.02
@@ -31,6 +32,9 @@ const SILENCE_CLOSE_HOLD_SEC: float = 0.14
 const SILENCE_FAST_ZERO_EPSILON: float = 0.002
 const SILENCE_FAST_CLOSE_HOLD_SEC: float = 0.05
 const BEAT_MIN_LIVE_ENERGY: float = 0.06
+const MULTI_BAND_COUNT: int = 16
+const MULTI_BAND_MIN_HZ: float = 32.0
+const MULTI_BAND_MAX_HZ: float = 12800.0
 
 @export var analysis_bus_name: StringName = &"Master"
 @export var bass_min_hz: float = 20.0
@@ -38,15 +42,25 @@ const BEAT_MIN_LIVE_ENERGY: float = 0.06
 @export var mid_max_hz: float = 2200.0
 @export var high_max_hz: float = 12000.0
 @export var live_monitoring_enabled: bool = false
+@export var multi_band_enabled: bool = false
 
 var _spectrum_instance: AudioEffectSpectrumAnalyzerInstance = null
 var _is_audio_present: bool = false
 var _silence_hold_sec: float = 0.0
 var _live_bass_energy: float = 0.0
 var _live_total_energy: float = 0.0
+var _multi_band_edges_hz: PackedFloat32Array = PackedFloat32Array()
+var _multi_band_weights: PackedFloat32Array = PackedFloat32Array()
+var _multi_band_energies: PackedFloat32Array = PackedFloat32Array()
+
+
+func _init() -> void:
+	_init_multi_band_tables()
 
 
 func _ready() -> void:
+	if _multi_band_edges_hz.size() != MULTI_BAND_COUNT + 1:
+		_init_multi_band_tables()
 	if live_monitoring_enabled:
 		_ensure_spectrum_analyzer_instance()
 
@@ -57,6 +71,27 @@ func set_live_monitoring(p_enabled: bool) -> void:
 		_ensure_spectrum_analyzer_instance()
 	else:
 		reset_silence_gate()
+
+
+func set_multi_band_enabled(p_enabled: bool) -> void:
+	multi_band_enabled = p_enabled
+	if not multi_band_enabled:
+		for i: int in range(_multi_band_energies.size()):
+			_multi_band_energies[i] = 0.0
+
+
+func is_multi_band_enabled() -> bool:
+	return multi_band_enabled
+
+
+func get_multi_band_edges_hz() -> PackedFloat32Array:
+	if _multi_band_edges_hz.size() != MULTI_BAND_COUNT + 1:
+		_init_multi_band_tables()
+	return _multi_band_edges_hz.duplicate()
+
+
+func get_multi_band_energies() -> PackedFloat32Array:
+	return _multi_band_energies.duplicate()
 
 
 func is_audio_present() -> bool:
@@ -77,6 +112,8 @@ func reset_silence_gate() -> void:
 	_silence_hold_sec = 0.0
 	_live_bass_energy = 0.0
 	_live_total_energy = 0.0
+	for i: int in range(_multi_band_energies.size()):
+		_multi_band_energies[i] = 0.0
 	if was_present:
 		audio_presence_changed.emit(false)
 
@@ -109,6 +146,45 @@ func evaluate_silence_gate(p_bass_energy: float, p_total_energy: float, p_dt: fl
 		audio_presence_changed.emit(_is_audio_present)
 
 	return _is_audio_present
+
+
+func _init_multi_band_tables() -> void:
+	_multi_band_edges_hz.resize(MULTI_BAND_COUNT + 1)
+	_multi_band_weights.resize(MULTI_BAND_COUNT)
+	_multi_band_energies.resize(MULTI_BAND_COUNT)
+	var ratio: float = MULTI_BAND_MAX_HZ / MULTI_BAND_MIN_HZ
+	for i: int in range(MULTI_BAND_COUNT + 1):
+		var frac: float = float(i) / float(MULTI_BAND_COUNT)
+		_multi_band_edges_hz[i] = MULTI_BAND_MIN_HZ * pow(ratio, frac)
+	for j: int in range(MULTI_BAND_COUNT):
+		var band_t: float = float(j) / float(maxi(1, MULTI_BAND_COUNT - 1))
+		_multi_band_weights[j] = lerpf(0.92, 1.38, pow(band_t, 0.78))
+		_multi_band_energies[j] = 0.0
+
+
+func _sample_multi_band_spectrum() -> void:
+	if _multi_band_edges_hz.size() != MULTI_BAND_COUNT + 1:
+		_init_multi_band_tables()
+
+	if not _is_audio_present:
+		for z: int in range(MULTI_BAND_COUNT):
+			_multi_band_energies[z] = 0.0
+		spectrum_bands_updated.emit(_multi_band_energies)
+		return
+
+	for i: int in range(MULTI_BAND_COUNT):
+		var f_low: float = _multi_band_edges_hz[i]
+		var f_high: float = _multi_band_edges_hz[i + 1]
+		var mag_vec: Vector2 = _spectrum_instance.get_magnitude_for_frequency_range(
+			f_low,
+			f_high,
+			AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_MAX
+		)
+		var norm: float = _normalize_spectrum_magnitude(mag_vec.length())
+		var weighted: float = clampf(pow(norm, 0.88) * _multi_band_weights[i], 0.0, 1.0)
+		_multi_band_energies[i] = weighted
+
+	spectrum_bands_updated.emit(_multi_band_energies)
 
 
 func _process(p_delta: float) -> void:
@@ -147,6 +223,8 @@ func _process(p_delta: float) -> void:
 
 	evaluate_silence_gate(bass_energy, total_energy, p_delta)
 	spectrum_updated.emit(bass_energy, mid_energy, high_energy, total_energy)
+	if multi_band_enabled:
+		_sample_multi_band_spectrum()
 
 
 static func detect_audio_extension_from_bytes(
