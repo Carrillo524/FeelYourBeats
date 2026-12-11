@@ -93,7 +93,7 @@ const STORAGE_MIGRATION_KEY: String = "storage_migration_version"
 const STORAGE_MIGRATION_TARGET_VERSION: int = 1
 const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
 const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
-const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.1.0:\n• Pantalla completa responsiva para PC y rotación vertical/horizontal en Android.\n• Controles de teclado en PC (D, F, J, K y flechas) compatibles con Tap y Hold.\n• Efectos de acierto, toque y desaparición sincronizados exactamente con la pista centrada.\n• Optimización de rendimiento a 60/120 Hz y compatibilidad gráfica universal en Android.\n• Aviso inicial de fotosensibilidad y mejoras de audio en segundo plano."
+const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.0:\n• Nuevo fondo reactivo «Espectro»: espectro simétrico neón de 16 bandas con realce adaptativo (sin meseta en EDM denso) y brillo potenciado en Drops.\n• Compuerta de silencio real: adiós a los beats fantasma en pausas o partes mudas de la canción.\n• Entrada bloqueada en pausa: se desactivan toques y teclado durante la pausa, el conteo 3-2-1 y los resultados.\n• Detección de notas mejorada: mayor sensibilidad en intros suaves y canciones de solo piano (caché v7).\n• VFX de gameplay unificados: 6 estilos de impacto sin solapamiento táctil, «Estrella» con destello difuminado y física mejorada en «Fractura».\n• Almacenamiento limpio: ya no duplica tus canciones importadas (con migración automática que conserva todos tus récords).\n• Soporte nativo en Android para audio M4A/AAC, OPUS y FLAC mediante decodificador nativo integrado."
 const COLOR_UPDATE_BADGE: Color = Color(1.0, 0.23, 0.36, 1.0)
 const COLOR_UPDATE_BADGE_GLOW: Color = Color(1.0, 0.23, 0.36, 0.42)
 
@@ -3356,10 +3356,10 @@ func _on_exit_confirm_quit_pressed() -> void:
 
 static func get_local_app_version() -> String:
 	if _cached_local_app_version.is_empty():
-		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.1.0")).strip_edges()
+		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.0")).strip_edges()
 		if raw_ver.begins_with("v") or raw_ver.begins_with("V"):
 			raw_ver = raw_ver.substr(1)
-		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.1.0"
+		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.0"
 	return _cached_local_app_version
 
 
