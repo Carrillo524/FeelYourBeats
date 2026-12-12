@@ -15,6 +15,8 @@ const SMOOTH_CLOCK_MAX_DELTA_SEC: float = 0.05
 const ADAPTIVE_VFX_WARMUP_SEC: float = 2.0
 const ADAPTIVE_VFX_LOW_FPS_THRESHOLD: float = 52.0
 const ADAPTIVE_VFX_TRIGGER_DURATION_SEC: float = 1.5
+const ADAPTIVE_VFX_RECOVERY_FPS_THRESHOLD: float = 58.0
+const ADAPTIVE_VFX_RECOVERY_DURATION_SEC: float = 4.0
 const ADAPTIVE_VFX_RELIEF_SCALE: float = 0.5
 
 static var pending_session_config: Dictionary = {}
@@ -55,6 +57,7 @@ var _smooth_song_time_initialized: bool = false
 var vfx_relief_scale: float = 1.0
 var _adaptive_vfx_elapsed_sec: float = 0.0
 var _adaptive_vfx_low_fps_accum_sec: float = 0.0
+var _adaptive_vfx_recovery_accum_sec: float = 0.0
 
 
 static func set_pending_session(p_config: Dictionary) -> void:
@@ -184,6 +187,7 @@ func reset_adaptive_vfx_relief() -> void:
 	vfx_relief_scale = 1.0
 	_adaptive_vfx_elapsed_sec = 0.0
 	_adaptive_vfx_low_fps_accum_sec = 0.0
+	_adaptive_vfx_recovery_accum_sec = 0.0
 	_apply_vfx_relief_scale(vfx_relief_scale)
 
 
@@ -194,15 +198,21 @@ func step_adaptive_vfx_monitor(p_delta: float, p_fps: float) -> float:
 		return vfx_relief_scale
 
 	if p_fps > 0.0 and p_fps < ADAPTIVE_VFX_LOW_FPS_THRESHOLD:
+		_adaptive_vfx_recovery_accum_sec = 0.0
 		_adaptive_vfx_low_fps_accum_sec += dt
 		if _adaptive_vfx_low_fps_accum_sec >= ADAPTIVE_VFX_TRIGGER_DURATION_SEC and vfx_relief_scale > ADAPTIVE_VFX_RELIEF_SCALE:
 			vfx_relief_scale = ADAPTIVE_VFX_RELIEF_SCALE
 			_apply_vfx_relief_scale(vfx_relief_scale)
 	elif p_fps >= ADAPTIVE_VFX_LOW_FPS_THRESHOLD:
 		_adaptive_vfx_low_fps_accum_sec = maxf(0.0, _adaptive_vfx_low_fps_accum_sec - (dt * 2.0))
-		if vfx_relief_scale < 1.0 and p_fps >= 58.0 and _adaptive_vfx_low_fps_accum_sec <= 0.0:
-			vfx_relief_scale = 1.0
-			_apply_vfx_relief_scale(vfx_relief_scale)
+		if vfx_relief_scale < 1.0 and p_fps >= ADAPTIVE_VFX_RECOVERY_FPS_THRESHOLD and _adaptive_vfx_low_fps_accum_sec <= 0.0:
+			_adaptive_vfx_recovery_accum_sec += dt
+			if _adaptive_vfx_recovery_accum_sec >= ADAPTIVE_VFX_RECOVERY_DURATION_SEC:
+				_adaptive_vfx_recovery_accum_sec = 0.0
+				vfx_relief_scale = 1.0
+				_apply_vfx_relief_scale(vfx_relief_scale)
+		else:
+			_adaptive_vfx_recovery_accum_sec = 0.0
 	return vfx_relief_scale
 
 

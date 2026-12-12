@@ -9,9 +9,11 @@ signal playback_finished()
 
 const USEC_TO_SEC: float = 0.000001
 const SECONDS_PER_MINUTE: float = 60.0
+const VISUAL_DEADZONE_SEC: float = 0.006
 const VISUAL_PHASE_LOCK_TOLERANCE_SEC: float = 0.012
-const VISUAL_SOFT_CORRECTION_RATE: float = 4.5
-const VISUAL_HARD_CORRECTION_RATE: float = 9.0
+const VISUAL_SOFT_CORRECTION_RATE: float = 4.0
+const VISUAL_HARD_CORRECTION_RATE: float = 6.0
+const VISUAL_MAX_CORRECTION_ALPHA: float = 0.08
 const VISUAL_SNAP_THRESHOLD_SEC: float = 0.080
 const MAX_VISUAL_FRAME_DELTA_SEC: float = 0.05
 
@@ -212,8 +214,10 @@ func _process(p_delta: float) -> void:
 	var elapsed_sec: float = maxf(0.0, float(now_usec - _last_tick_usec) * USEC_TO_SEC)
 	_last_tick_usec = now_usec
 
+	var visual_target_sec: float = current_dsp_time_sec
 	if _in_lead_in:
 		current_dsp_time_sec += elapsed_sec
+		visual_target_sec = current_dsp_time_sec
 		var trigger_time_sec: float = _get_pre_trigger_time_sec()
 		if current_dsp_time_sec >= trigger_time_sec:
 			_in_lead_in = false
@@ -229,15 +233,17 @@ func _process(p_delta: float) -> void:
 				- user_offset_sec
 			)
 			current_dsp_time_sec = maxf(current_dsp_time_sec, raw_time)
+			visual_target_sec = raw_time
 		else:
 			current_dsp_time_sec += elapsed_sec
+			visual_target_sec = current_dsp_time_sec
 
 		if _chart.duration_sec > 0.0 and current_dsp_time_sec >= _chart.duration_sec:
 			_finalize_playback()
 			return
 
 	var visual_dt: float = p_delta if p_delta > 0.0 else elapsed_sec
-	_advance_visual_clock(visual_dt, current_dsp_time_sec)
+	_advance_visual_clock(visual_dt, visual_target_sec)
 
 	dsp_time_updated.emit(current_dsp_time_sec)
 	visual_time_updated.emit(_visual_time_sec)
@@ -259,11 +265,13 @@ func _advance_visual_clock(p_delta: float, p_target_dsp_time_sec: float) -> void
 
 	if abs_error_sec >= VISUAL_SNAP_THRESHOLD_SEC:
 		_visual_time_sec = p_target_dsp_time_sec
+	elif abs_error_sec <= VISUAL_DEADZONE_SEC:
+		_visual_time_sec = predicted_sec
 	elif abs_error_sec <= VISUAL_PHASE_LOCK_TOLERANCE_SEC:
-		var soft_alpha: float = clampf(VISUAL_SOFT_CORRECTION_RATE * dt, 0.0, 1.0)
+		var soft_alpha: float = clampf(VISUAL_SOFT_CORRECTION_RATE * dt, 0.0, VISUAL_MAX_CORRECTION_ALPHA)
 		_visual_time_sec = maxf(prev_visual_sec, lerpf(predicted_sec, p_target_dsp_time_sec, soft_alpha))
 	else:
-		var pull_alpha: float = clampf(VISUAL_HARD_CORRECTION_RATE * dt, 0.0, 1.0)
+		var pull_alpha: float = clampf(VISUAL_HARD_CORRECTION_RATE * dt, 0.0, VISUAL_MAX_CORRECTION_ALPHA)
 		_visual_time_sec = maxf(prev_visual_sec, lerpf(predicted_sec, p_target_dsp_time_sec, pull_alpha))
 
 
