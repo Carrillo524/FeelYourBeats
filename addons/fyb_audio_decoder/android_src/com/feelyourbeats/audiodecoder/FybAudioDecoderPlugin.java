@@ -2,6 +2,7 @@ package com.feelyourbeats.audiodecoder;
 
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
@@ -9,6 +10,7 @@ import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.OpenableColumns;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -61,7 +63,7 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
 
     @UsedByGodot
     public String getSupportedExtensions() {
-        return "m4a,aac,mp4,opus,flac";
+        return "m4a,aac,mp4,opus,oga,flac";
     }
 
     @UsedByGodot
@@ -91,26 +93,68 @@ public class FybAudioDecoderPlugin extends GodotPlugin {
             return "";
         }
         Context ctx = getContext();
+        String title = "";
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         try {
             if (sourcePathOrUri.startsWith("content://")) {
-                if (ctx == null) {
-                    return "";
+                if (ctx != null) {
+                    retriever.setDataSource(ctx, Uri.parse(sourcePathOrUri));
                 }
-                retriever.setDataSource(ctx, Uri.parse(sourcePathOrUri));
             } else {
                 retriever.setDataSource(sourcePathOrUri);
             }
-            String title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
-            return title != null ? title.trim() : "";
+            String meta = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+            if (meta != null) {
+                title = meta.trim();
+            }
         } catch (Exception ignored) {
-            return "";
+            title = "";
         } finally {
             try {
                 retriever.release();
             } catch (Exception ignored) {
             }
         }
+        if (!title.isEmpty()) {
+            return title;
+        }
+        if (ctx != null && sourcePathOrUri.startsWith("content://")) {
+            return queryContentDisplayNameWithoutExt(ctx, Uri.parse(sourcePathOrUri));
+        }
+        return "";
+    }
+
+    private static String queryContentDisplayNameWithoutExt(Context ctx, Uri uri) {
+        try (Cursor cursor = ctx.getContentResolver().query(
+                uri,
+                new String[]{OpenableColumns.DISPLAY_NAME},
+                null,
+                null,
+                null
+        )) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String rawName = cursor.getString(idx);
+                    if (rawName != null) {
+                        String trimmed = rawName.trim();
+                        int dot = trimmed.lastIndexOf('.');
+                        if (dot > 0 && dot < trimmed.length() - 1) {
+                            String ext = trimmed.substring(dot + 1).toLowerCase();
+                            if (ext.equals("mp3") || ext.equals("ogg") || ext.equals("oga")
+                                    || ext.equals("wav") || ext.equals("m4a") || ext.equals("aac")
+                                    || ext.equals("mp4") || ext.equals("opus") || ext.equals("flac")
+                                    || ext.equals("webm")) {
+                                trimmed = trimmed.substring(0, dot).trim();
+                            }
+                        }
+                        return trimmed;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
     }
 
     /**

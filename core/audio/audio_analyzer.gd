@@ -245,7 +245,7 @@ func _process(p_delta: float) -> void:
 		_sample_multi_band_spectrum()
 
 
-static func _bytes_contain_ascii(p_bytes: PackedByteArray, p_needle: String, p_max_scan: int = 96) -> bool:
+static func _bytes_contain_ascii(p_bytes: PackedByteArray, p_needle: String, p_max_scan: int = 512) -> bool:
 	var needle_bytes: PackedByteArray = p_needle.to_ascii_buffer()
 	var n_len: int = needle_bytes.size()
 	var limit: int = mini(p_bytes.size(), p_max_scan)
@@ -269,10 +269,12 @@ static func detect_unsupported_codec_label(
 	var byte_count: int = p_bytes.size()
 	if byte_count >= 4:
 		if p_bytes[0] == 0x4F and p_bytes[1] == 0x67 and p_bytes[2] == 0x67 and p_bytes[3] == 0x53:
-			if _bytes_contain_ascii(p_bytes, "OpusHead", 96):
+			if _bytes_contain_ascii(p_bytes, "OpusHead", 512):
 				return "OPUS"
-			if _bytes_contain_ascii(p_bytes, "FLAC", 64):
+			if _bytes_contain_ascii(p_bytes, "FLAC", 512):
 				return "FLAC (Ogg)"
+		if p_bytes[0] == 0x1A and p_bytes[1] == 0x45 and p_bytes[2] == 0xDF and p_bytes[3] == 0xA3:
+			return "OPUS / WebM"
 		if p_bytes[0] == 0x66 and p_bytes[1] == 0x4C and p_bytes[2] == 0x61 and p_bytes[3] == 0x43:
 			return "FLAC"
 	if byte_count >= 8:
@@ -284,7 +286,7 @@ static func detect_unsupported_codec_label(
 	match ext:
 		"m4a", "aac", "mp4":
 			return "M4A / AAC"
-		"opus":
+		"opus", "oga":
 			return "OPUS"
 		"flac":
 			return "FLAC"
@@ -308,11 +310,19 @@ static func detect_audio_extension_from_bytes(
 			and p_bytes[2] == 0x67
 			and p_bytes[3] == 0x53
 		):
-			if _bytes_contain_ascii(p_bytes, "OpusHead", 96):
+			if _bytes_contain_ascii(p_bytes, "OpusHead", 512):
 				return "opus" if android_decoder_ready else ""
-			if _bytes_contain_ascii(p_bytes, "FLAC", 64):
+			if _bytes_contain_ascii(p_bytes, "FLAC", 512):
 				return "flac" if android_decoder_ready else ""
 			return "ogg"
+		# WebM / Matroska EBML container (common wrapper for downloaded Opus audio): 0x1A 0x45 0xDF 0xA3
+		if (
+			p_bytes[0] == 0x1A
+			and p_bytes[1] == 0x45
+			and p_bytes[2] == 0xDF
+			and p_bytes[3] == 0xA3
+		):
+			return "opus" if android_decoder_ready else ""
 		# Native FLAC: "fLaC"
 		if (
 			p_bytes[0] == 0x66
@@ -372,11 +382,11 @@ static func detect_audio_extension_from_bytes(
 	return ""
 
 
-static func read_audio_header_bytes(p_path: String, p_max_bytes: int = 96) -> PackedByteArray:
+static func read_audio_header_bytes(p_path: String, p_max_bytes: int = 512) -> PackedByteArray:
 	return _read_file_header_bytes(p_path, p_max_bytes)
 
 
-static func _read_file_header_bytes(p_path: String, p_max_bytes: int = 96) -> PackedByteArray:
+static func _read_file_header_bytes(p_path: String, p_max_bytes: int = 512) -> PackedByteArray:
 	var file: FileAccess = FileAccess.open(p_path, FileAccess.READ)
 	if file == null:
 		return PackedByteArray()
@@ -739,13 +749,13 @@ func load_audio_stream(p_path: String) -> AudioStream:
 		if res is AudioStream:
 			return res as AudioStream
 
-	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 96)
+	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 512)
 	if header_bytes.is_empty() and not FileAccess.file_exists(p_path):
 		return null
 
 	var ext: String = detect_audio_extension_from_bytes(header_bytes, p_path)
 	if ext.is_empty():
-		return null
+		return _load_android_decoded_wav_stream(p_path) if AndroidAudioDecoder.is_available() else null
 
 	if AndroidAudioDecoder.is_decodable_extension(ext):
 		return _load_android_decoded_wav_stream(p_path)
@@ -773,7 +783,10 @@ func load_audio_stream(p_path: String) -> AudioStream:
 					mp3_stream.data = mp3_bytes
 					stream = mp3_stream
 		_:
-			return null
+			return _load_android_decoded_wav_stream(p_path) if AndroidAudioDecoder.is_available() else null
+
+	if stream == null and AndroidAudioDecoder.is_available():
+		stream = _load_android_decoded_wav_stream(p_path)
 
 	return stream
 
@@ -782,13 +795,13 @@ static func load_external_audio_stream_data(p_path: String) -> AudioStream:
 	if p_path.is_empty():
 		return null
 
-	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 96)
+	var header_bytes: PackedByteArray = _read_file_header_bytes(p_path, 512)
 	if header_bytes.is_empty():
 		return null
 
 	var ext: String = detect_audio_extension_from_bytes(header_bytes, p_path)
 	if ext.is_empty():
-		return null
+		return _load_android_decoded_wav_stream(p_path) if AndroidAudioDecoder.is_available() else null
 
 	if AndroidAudioDecoder.is_decodable_extension(ext):
 		return _load_android_decoded_wav_stream(p_path)
@@ -797,23 +810,26 @@ static func load_external_audio_stream_data(p_path: String) -> AudioStream:
 	if raw_bytes.is_empty():
 		return null
 
+	var stream: AudioStream = null
 	match ext:
 		"wav":
-			var wav_stream: AudioStream = AudioStreamWAV.load_from_buffer(raw_bytes)
-			raw_bytes = PackedByteArray()
-			return wav_stream
+			stream = AudioStreamWAV.load_from_buffer(raw_bytes)
 		"ogg":
-			var ogg_stream: AudioStream = AudioStreamOggVorbis.load_from_buffer(raw_bytes)
-			raw_bytes = PackedByteArray()
-			return ogg_stream
+			stream = AudioStreamOggVorbis.load_from_buffer(raw_bytes)
 		"mp3":
 			var mp3_stream: AudioStreamMP3 = AudioStreamMP3.new()
 			mp3_stream.data = raw_bytes
-			raw_bytes = PackedByteArray()
-			return mp3_stream
+			stream = mp3_stream
 		_:
-			raw_bytes = PackedByteArray()
-			return null
+			stream = null
+	raw_bytes = PackedByteArray()
+
+	# On Android, fall back to MediaExtractor + MediaCodec if Godot's built-in parser fails
+	# (e.g. Ogg Opus / Ogg FLAC / Ogg Skeleton .oga containers or non-standard WAV/MP3).
+	if stream == null and AndroidAudioDecoder.is_available():
+		stream = _load_android_decoded_wav_stream(p_path)
+
+	return stream
 
 
 static func release_analysis_buffers(p_analysis: Dictionary) -> void:

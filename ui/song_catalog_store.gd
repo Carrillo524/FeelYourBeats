@@ -117,7 +117,7 @@ static func get_active_supported_audio_extensions() -> PackedStringArray:
 static func build_audio_file_dialog_filters() -> PackedStringArray:
 	if AndroidAudioDecoder.is_available():
 		return PackedStringArray([
-			"*.mp3, *.ogg, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio ; audio/*",
+			"*.mp3, *.ogg, *.oga, *.wav, *.m4a, *.aac, *.opus, *.flac ; Pistas de Audio ; audio/*",
 		])
 	return PackedStringArray([
 		"*.mp3, *.ogg, *.wav ; Pistas de Audio ; audio/mpeg, audio/ogg, audio/wav, audio/x-wav",
@@ -135,7 +135,7 @@ func import_external_track(p_source_path: String) -> Dictionary:
 	if not FileAccess.file_exists(cleaned):
 		return {"ok": false, "error": "No se encontró el archivo de audio seleccionado."}
 
-	var header_bytes: PackedByteArray = AudioAnalyzer.read_audio_header_bytes(cleaned, 96)
+	var header_bytes: PackedByteArray = AudioAnalyzer.read_audio_header_bytes(cleaned, 512)
 	if header_bytes.is_empty():
 		return {"ok": false, "error": "No se pudo leer el archivo de audio seleccionado."}
 

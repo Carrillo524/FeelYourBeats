@@ -10,6 +10,7 @@ const ANDROID_DECODABLE_EXTENSIONS: PackedStringArray = [
 	"aac",
 	"mp4",
 	"opus",
+	"oga",
 	"flac",
 ]
 
@@ -34,9 +35,19 @@ static func get_last_decode_error() -> String:
 	return _last_decode_error
 
 
+static func _plugin_has_method(p_plugin: Object, p_method: String) -> bool:
+	if p_plugin == null:
+		return false
+	if p_plugin.has_method(p_method):
+		return true
+	if p_plugin.has_method("has_java_method"):
+		return bool(p_plugin.call("has_java_method", p_method))
+	return false
+
+
 static func request_cancel() -> void:
 	var plugin: Object = _get_plugin_singleton()
-	if plugin != null and plugin.has_method("requestCancel"):
+	if _plugin_has_method(plugin, "requestCancel"):
 		plugin.call("requestCancel")
 
 
@@ -54,7 +65,7 @@ static func is_available() -> bool:
 	var plugin: Object = _get_plugin_singleton()
 	if plugin == null:
 		return false
-	if plugin.has_method("isSupported"):
+	if _plugin_has_method(plugin, "isSupported"):
 		return bool(plugin.call("isSupported"))
 	return true
 
@@ -73,7 +84,7 @@ static func take_persistable_read_permission(p_uri: String) -> bool:
 	if not cleaned.begins_with("content://"):
 		return false
 	var plugin: Object = _get_plugin_singleton()
-	if plugin == null or not plugin.has_method("takePersistableReadPermission"):
+	if not _plugin_has_method(plugin, "takePersistableReadPermission"):
 		return false
 	return bool(plugin.call("takePersistableReadPermission", cleaned))
 
@@ -83,7 +94,7 @@ static func extract_metadata_title(p_source_path: String) -> String:
 	if cleaned.is_empty():
 		return ""
 	var plugin: Object = _get_plugin_singleton()
-	if plugin == null or not plugin.has_method("extractMetadataTitle"):
+	if not _plugin_has_method(plugin, "extractMetadataTitle"):
 		return ""
 	var resolved_source: String = _to_native_source_path(cleaned)
 	var raw_title: Variant = plugin.call("extractMetadataTitle", resolved_source)
@@ -91,18 +102,22 @@ static func extract_metadata_title(p_source_path: String) -> String:
 
 
 static func decode_to_cached_wav(p_source_path: String) -> Dictionary:
+	_last_decode_error = ""
 	var cleaned: String = p_source_path.strip_edges()
 	if cleaned.is_empty():
-		return {"ok": false, "wav_path": "", "error": "Ruta de audio vacía."}
+		_last_decode_error = "Ruta de audio vacía."
+		return {"ok": false, "wav_path": "", "error": _last_decode_error}
 
 	var plugin: Object = _get_plugin_singleton()
-	if plugin == null or not plugin.has_method("decodeToWavFile"):
-		return {"ok": false, "wav_path": "", "error": "Decodificador nativo de Android no disponible."}
+	if not _plugin_has_method(plugin, "decodeToWavFile"):
+		_last_decode_error = "Decodificador nativo de Android no disponible."
+		return {"ok": false, "wav_path": "", "error": _last_decode_error}
 
 	var cache_dir: String = get_cache_dir().trim_suffix("/")
 	var dir_err: Error = DirAccess.make_dir_recursive_absolute(cache_dir)
 	if dir_err != OK and dir_err != ERR_ALREADY_EXISTS:
-		return {"ok": false, "wav_path": "", "error": "No se pudo crear el directorio temporal de audio."}
+		_last_decode_error = "No se pudo crear el directorio temporal de audio."
+		return {"ok": false, "wav_path": "", "error": _last_decode_error}
 
 	var cache_key: String = _build_decoded_cache_key(cleaned)
 	var dest_file_name: String = "%s.wav" % cache_key
