@@ -11,7 +11,7 @@ const RELEASE_STATE_SECTION: String = "release_notes"
 const RELEASE_STATE_KEY_LAST_READ: String = "last_read_release_tag"
 const RELEASE_WELCOME_TITLE_FMT: String = "¡Bienvenido a FeelYourBeats v%s!"
 const RELEASE_WELCOME_GUIDE_TEXT: String = "• Importa tu propia música desde el selector de canciones.\n• Cambia entre los 4 modos de juego.\n• Personaliza velocidad, fondo reactivo y efectos en Ajustes.\n• Si juegas en PC, los controles de los 4 carriles son las teclas D, F, J, K."
-const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.1:\n• Corrección en Android del selector de archivos para importar pistas M4A/AAC: ahora incluye el filtro MIME «audio/*» para que los archivos M4A no aparezcan bloqueados en el explorador del sistema.\n• Mensaje de formatos soportados actualizado cuando el decodificador nativo de Android está activo (MP3, OGG, WAV, M4A, AAC, OPUS y FLAC)."
+const DEFAULT_RELEASE_NOTES_SUMMARY: String = "Resumen de novedades de v1.2.2:\n• Decodificador nativo de Android totalmente operativo para M4A/AAC, OPUS/OGA, WebM y FLAC (corrección de enlace JNISingleton, fallback automático y detección del nombre real de pista).\n• Selector de archivos en Android con filtro MIME «audio/*» para elegir cualquier pista sin bloqueos.\n• Fondo reactivo «Espectro» optimizado (~80x menos draw calls, adiós al lag y a las notas dobles en 4x) con auto-nivelado suave por banda para responder mejor a todos los géneros (Phonk, Lo-Fi, Piano, Rock y EDM).\n• Suavizado del reloj visual restaurado y recuperación estable del alivio adaptativo de VFX."
 
 static var _cached_local_app_version: String = ""
 
@@ -32,10 +32,10 @@ var _unread_cache_dirty: bool = true
 
 static func get_local_app_version() -> String:
 	if _cached_local_app_version.is_empty():
-		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.1")).strip_edges()
+		var raw_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.2.2")).strip_edges()
 		if raw_ver.begins_with("v") or raw_ver.begins_with("V"):
 			raw_ver = raw_ver.substr(1)
-		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.1"
+		_cached_local_app_version = raw_ver if not raw_ver.is_empty() else "1.2.2"
 	return _cached_local_app_version
 
 
